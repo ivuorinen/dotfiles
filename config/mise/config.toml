@@ -165,7 +165,7 @@ just = "1.59.0"
 
 # Test runners & git hooks
 bats = "1.14.0"
-lefthook = "2.2.2"
+lefthook = "2.2.4"
 prek = "0.5.11"
 shellspec = "0.28.1"
 
