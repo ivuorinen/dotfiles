@@ -88,6 +88,63 @@ with_path()
   [[ "$output" == *"201 lines > 200"* ]]
 }
 
+# pre-rules-lint.sh cannot apply a Copilot patch, so the rule check runs again
+# after the write.
+@test "post-edit-lint: a hedged rule file is reported" {
+  mkdir -p "$WORK/.claude/rules"
+  printf -- '---\ndescription: "x"\n---\n\n# x\n\nYou should do this.\n' > "$WORK/.claude/rules/x.md"
+  run -2 bash -c 'jq -cn --arg fp "$1" "{tool_input: {file_path: \$fp}}" | bash "$2"' _ "$WORK/.claude/rules/x.md" "$HOOKS/post-edit-lint.sh"
+  [[ "$output" == *"hedge words"* ]]
+}
+
+# --- Copilot CLI ------------------------------------------------------------
+# Copilot runs these registrations too. Its apply_patch arrives as Edit with the
+# patch text as tool_input, and it reads post-tool feedback only from
+# additionalContext JSON on stdout (lib/host.sh).
+
+# copilot_patch PATH... — an apply_patch payload updating each PATH.
+copilot_patch()
+{
+  local p="*** Begin Patch"$'\n' f
+  for f in "$@"; do p+="*** Update File: $f"$'\n'"@@"$'\n'; done
+  jq -cn --arg p "${p}*** End Patch" '{tool_name: "Edit", tool_input: $p}'
+}
+
+@test "copilot: post-edit-lint checks every patched file and reports as additionalContext" {
+  command -v shellcheck > /dev/null || skip "shellcheck not installed"
+  printf '#!/usr/bin/env bash\necho $foo\n' > "$WORK/a.sh"
+  printf '#!/usr/bin/env bash\necho $bar\n' > "$WORK/b.sh"
+  run -0 env COPILOT_PROJECT_DIR="$WORK" bash -c 'printf "%s" "$1" | bash "$2"' _ \
+    "$(copilot_patch "$WORK/a.sh" "$WORK/b.sh")" "$HOOKS/post-edit-lint.sh"
+  ctx=$(printf '%s' "$output" | jq -r '.additionalContext')
+  [[ "$ctx" == *"a.sh"*"SC2086"* ]]
+  [[ "$ctx" == *"b.sh"* ]]
+}
+
+@test "copilot: post-edit-format formats a patched file" {
+  command -v shfmt > /dev/null || skip "shfmt not installed"
+  printf '#!/usr/bin/env bash\nif true; then\n        echo deep\nfi\n' > "$WORK/s.sh"
+  run -0 env COPILOT_PROJECT_DIR="$WORK" bash -c 'printf "%s" "$1" | bash "$2"' _ \
+    "$(copilot_patch "$WORK/s.sh")" "$HOOKS/post-edit-format.sh"
+  grep -q '^  echo deep$' "$WORK/s.sh"
+}
+
+@test "copilot: post-edit-config-warn notes arrive as additionalContext" {
+  : > "$WORK/biome.json"
+  run -0 env COPILOT_HOOK_DIR="$WORK" bash -c 'printf "%s" "$1" | bash "$2"' _ \
+    "$(copilot_patch "$WORK/biome.json")" "$HOOKS/post-edit-config-warn.sh"
+  [[ "$(printf '%s' "$output" | jq -r '.additionalContext')" == *"Formatter/linter config changed"* ]]
+}
+
+@test "copilot: post-edit-dotbot-validate reports a malformed config as additionalContext" {
+  command -v yamllint > /dev/null || python3 -c 'import yaml' 2> /dev/null \
+    || skip "no yamllint and no PyYAML — nothing can validate"
+  printf -- '- link:\n    ~/.foo: bar\n  bad indent here: [\n' > "$WORK/install.conf.yaml"
+  run -0 env COPILOT_PROJECT_DIR="$WORK" bash -c 'printf "%s" "$1" | bash "$2"' _ \
+    "$(copilot_patch "$WORK/install.conf.yaml")" "$HOOKS/post-edit-dotbot-validate.sh"
+  [[ "$(printf '%s' "$output" | jq -r '.additionalContext')" == *"install.conf.yaml"* ]]
+}
+
 # --- prompt-record.sh -----------------------------------------------------
 
 @test "prompt-record: writes the prompt 0600 for the BASH_OK check" {
@@ -388,6 +445,14 @@ EOF
   run -0 env PATH="$WORK/bin:$PATH" STUB_ARGS="$WORK/args" bash -c \
     'printf "%s" "$1" | bash "$2"' _ '{}' "$HOOKS/notify-idle.sh"
   grep -Fqx 'Claude is waiting for input' "$WORK/args"
+}
+
+@test "notify-idle: names Copilot CLI when it is the host" {
+  stub_pushover
+  run -0 env PATH="$WORK/bin:$PATH" STUB_ARGS="$WORK/args" COPILOT_PROJECT_DIR="$WORK" bash -c \
+    'printf "%s" "$1" | bash "$2"' _ '{}' "$HOOKS/notify-idle.sh"
+  grep -Fqx 'Copilot CLI' "$WORK/args"
+  grep -Fqx 'Copilot CLI is waiting for input' "$WORK/args"
 }
 
 # A notification body is untrusted text. It must reach pushover as a single

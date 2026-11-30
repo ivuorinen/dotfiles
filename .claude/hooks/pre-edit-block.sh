@@ -9,6 +9,9 @@
 #   NotebookEdit                 — notebook_path (required; an edit)
 #   Grep                         — path and glob (both optional; a read)
 #   Glob                         — path and pattern (path optional; a read)
+# GitHub Copilot CLI runs this hook too, with its own inputs (lib/host.sh):
+# `path`, rg/glob `paths`, and apply_patch's patch text. Every path in any of
+# them gets the same checks, and a refusal reaches Copilot through hook_deny.
 # Grep and Glob were outside the matcher, so one Grep call with
 # `path: config/fish/secrets.d` dumped credentials (agent-loopholes-9168e487).
 # Grep's own `pattern` is a content regex, not a path, so searching for the
@@ -26,6 +29,8 @@
 
 # shellcheck source=lib/protected-paths.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/protected-paths.sh"
+# shellcheck source=lib/host.sh
+source "${BASH_SOURCE[0]%/*}/lib/host.sh"
 
 # grep_root_holds_secrets ROOT — succeed when the search root ROOT (empty: the
 # project root) is a secrets tree's ancestor. Relative roots resolve against
@@ -61,21 +66,27 @@ tool=$(printf '%s' "$input" | jq -r '.tool_name // empty' 2> /dev/null)
 case "$tool" in
   Grep | Glob)
     # Read-only tools: only the secrets check applies.
+    # Search roots: Claude's `path`, Copilot's `paths` (a string, or a list).
+    roots=$(printf '%s' "$input" | jq -r '
+      [.tool_input.path, (.tool_input.paths | if type == "array" then .[] else . end)]
+      | map(select(type == "string" and . != "")) | .[]
+    ' 2> /dev/null)
     paths=$(printf '%s' "$input" | jq -r '
-      [.tool_input.path, (if .tool_name == "Grep" then .tool_input.glob else .tool_input.pattern end)]
+      [.tool_input.path, (.tool_input.paths | if type == "array" then .[] else . end),
+        (if .tool_name == "Grep" then .tool_input.glob else .tool_input.pattern end)]
       | map(select(type == "string" and . != "")) | join("\n")
     ' 2> /dev/null)
     if [[ -n "$paths" ]] && secrets_referenced "$paths"; then
-      echo "BLOCKED: do not search $paths — a secrets.d tree holds credentials. Ask the user instead." >&2
-      exit 2
+      hook_deny "BLOCKED: do not search $paths — a secrets.d tree holds credentials. Ask the user instead."
     fi
     if [[ "$tool" == Grep ]]; then
       glob=$(printf '%s' "$input" | jq -r '.tool_input.glob // empty' 2> /dev/null)
-      root=$(printf '%s' "$input" | jq -r '.tool_input.path // empty' 2> /dev/null)
-      if [[ -n "$glob" ]] && grep_root_holds_secrets "$root" && ! glob_only_templates "$glob"; then
-        echo "BLOCKED: a Grep glob overrides ripgrep's ignore rules, and ${root:-the project root} contains a gitignored secrets.d tree. Narrow path to a directory without one." >&2
-        exit 2
-      fi
+      # No root at all reads as one empty root: the project root.
+      while IFS= read -r root; do
+        if [[ -n "$glob" ]] && grep_root_holds_secrets "$root" && ! glob_only_templates "$glob"; then
+          hook_deny "BLOCKED: a Grep glob overrides ripgrep's ignore rules, and ${root:-the project root} contains a gitignored secrets.d tree. Narrow path to a directory without one."
+        fi
+      done <<< "$roots"
     fi
     exit 0
     ;;
@@ -84,30 +95,29 @@ case "$tool" in
     ;;
 esac
 
-if ! fp=$(printf '%s' "$input" | jq -er '.tool_input.file_path // .tool_input.notebook_path' 2> /dev/null); then
-  echo "BLOCKED: invalid hook payload (missing/invalid tool_input.file_path)" >&2
-  exit 2
-fi
+# One target path per line. A payload naming no path fails closed, so a schema
+# change surfaces as a block instead of silence.
+fps=$(hook_target_paths <<< "$input") \
+  || hook_deny "BLOCKED: invalid hook payload (missing/invalid tool_input.file_path)"
 
-# Secrets: reading is as forbidden as editing — the files hold credentials.
-# Only the committed `*.example` templates and README.md are exempt.
-if secrets_referenced "$fp"; then
-  if [[ "$tool" = "Read" ]]; then
-    echo "BLOCKED: do not read $fp — it contains secrets. Ask the user instead." >&2
-  else
-    echo "BLOCKED: do not edit $fp directly — it is gitignored and holds credentials." >&2
-    echo "Copy the matching .example file and edit that locally." >&2
+while IFS= read -r fp; do
+  # Secrets: reading is as forbidden as editing — the files hold credentials.
+  # Only the committed `*.example` templates and README.md are exempt.
+  if secrets_referenced "$fp"; then
+    if [[ "$tool" = "Read" ]]; then
+      hook_deny "BLOCKED: do not read $fp — it contains secrets. Ask the user instead."
+    fi
+    hook_deny "BLOCKED: do not edit $fp directly — it is gitignored and holds credentials." \
+      "Copy the matching .example file and edit that locally."
   fi
-  exit 2
-fi
 
-# Everything else is readable; only edits are restricted below.
-[[ "$tool" = "Read" ]] && exit 0
+  # Everything else is readable; only edits are restricted below.
+  [[ "$tool" = "Read" ]] && continue
 
-if protected_referenced "$fp"; then
-  echo "BLOCKED: $fp is vendored or inside a submodule — do not edit it in place." >&2
-  echo "Each group's refresh procedure is in .claude/rules/vendored-files.md." >&2
-  exit 2
-fi
+  if protected_referenced "$fp"; then
+    hook_deny "BLOCKED: $fp is vendored or inside a submodule — do not edit it in place." \
+      "Each group's refresh procedure is in .claude/rules/vendored-files.md."
+  fi
+done <<< "$fps"
 
 exit 0

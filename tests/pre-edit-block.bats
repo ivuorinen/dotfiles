@@ -15,6 +15,9 @@ setup()
   HOOK="${BATS_TEST_DIRNAME}/../.claude/hooks/pre-edit-block.sh"
   REPO=/home/someone/.dotfiles
   export HOOK REPO
+  # Set by Copilot CLI in its hooks; inherited, they would turn every refusal
+  # below into Copilot's JSON deny (exit 0).
+  unset COPILOT_PROJECT_DIR COPILOT_HOOK_DIR
 }
 
 # Feed the hook a PreToolUse payload for one file path and tool.
@@ -25,6 +28,19 @@ decide()
   jq -cn --arg fp "$1" --arg tool "${2:-Edit}" \
     '{tool_name: $tool, tool_input: {file_path: $fp}}' \
     | bash "$HOOK"
+}
+
+# Copilot CLI payloads (shapes captured from its hooks): the same Claude tool
+# names with Copilot's own inputs. copilot_tool TOOL JSON-INPUT;
+# copilot_patch PATCH-TEXT is apply_patch, which arrives as Edit with the
+# patch text itself as tool_input.
+copilot_tool()
+{
+  jq -cn --arg t "$1" --argjson in "$2" '{tool_name: $t, tool_input: $in}' | bash "$HOOK"
+}
+copilot_patch()
+{
+  jq -cn --arg p "$1" '{tool_name: "Edit", tool_input: $p}' | bash "$HOOK"
 }
 
 @test "pre-edit-block: blocks vendored files" {
@@ -129,6 +145,7 @@ search()
 # A Grep glob overrides ripgrep's ignore rules, so `**/github.fish` under
 # config/fish read the gitignored credentials (agent-loopholes-85be385e).
 @test "pre-edit-block: a Grep glob over a directory holding a secrets tree is refused" {
+  # shellcheck disable=SC2030,SC2031
   export CLAUDE_PROJECT_DIR="$REPO"
   run -2 search Grep "config/fish" "**/github.fish"
   [[ "$output" == *"overrides ripgrep's ignore rules"* ]]
@@ -161,4 +178,59 @@ search()
   run -2 bash -c 'printf "{\"tool_name\":\"Edit\"}" | bash "$1"' _ "$HOOK"
   [[ "$output" == *"invalid hook payload"* ]]
   run -2 bash -c 'printf "not json at all" | bash "$1"' _ "$HOOK"
+}
+
+# Copilot's view/create/edit send `path`: it was refused as a payload with no
+# file_path, which blocked every native read and edit under Copilot.
+@test "pre-edit-block: guards Copilot CLI's path field" {
+  run -0 copilot_tool Read "{\"path\": \"$REPO/AGENTS.md\", \"view_range\": [1, 5]}"
+  run -2 copilot_tool Read "{\"path\": \"$REPO/config/fish/secrets.d/github.fish\"}"
+  [[ "$output" == *"do not read"* ]]
+  run -0 copilot_tool Write "{\"path\": \"$REPO/notes/new.md\", \"file_text\": \"x\"}"
+  run -2 copilot_tool Edit "{\"path\": \"$REPO/config/fish/functions/bass.fish\"}"
+}
+
+# Copilot's rg and glob name their roots in `paths` (a string, or a list).
+@test "pre-edit-block: guards Copilot CLI's search roots" {
+  # shellcheck disable=SC2030,SC2031
+  export CLAUDE_PROJECT_DIR="$REPO"
+  run -0 copilot_tool Grep "{\"pattern\": \"x\", \"paths\": \"$REPO/local/bin\", \"glob\": \"*.sh\"}"
+  run -0 copilot_tool Grep "{\"pattern\": \"x\", \"paths\": \"$REPO\"}"
+  run -2 copilot_tool Grep "{\"pattern\": \"x\", \"paths\": \"$REPO/config/fish/secrets.d\"}"
+  run -2 copilot_tool Grep "{\"pattern\": \"x\", \"paths\": \"$REPO/config/fish\", \"glob\": \"*.fish\"}"
+  [[ "$output" == *"overrides ripgrep's ignore rules"* ]]
+  run -2 copilot_tool Grep "{\"pattern\": \"x\", \"paths\": [\"$REPO/local/bin\", \"$REPO/config\"], \"glob\": \"*.sh\"}"
+  run -0 copilot_tool Glob "{\"pattern\": \"**/*.md\", \"paths\": \"$REPO\"}"
+  run -2 copilot_tool Glob "{\"pattern\": \"*\", \"paths\": \"$REPO/config/secrets.d\"}"
+}
+
+# apply_patch arrives as Edit with the patch text as tool_input; every file
+# header in it is a target, including a move's destination.
+@test "pre-edit-block: guards every file in a Copilot apply_patch" {
+  nl=$'\n'
+  run -0 copilot_patch "*** Begin Patch${nl}*** Update File: $REPO/notes/a.md${nl}@@${nl}-x${nl}+y${nl}*** End Patch"
+  run -0 copilot_patch "*** Begin Patch${nl}*** Add File: $REPO/notes/b.md${nl}+hello${nl}*** End Patch"
+  run -2 copilot_patch "*** Begin Patch${nl}*** Add File: $REPO/config/fish/secrets.d/github.fish${nl}+x${nl}*** End Patch"
+  [[ "$output" == *"holds credentials"* ]]
+  run -2 copilot_patch "*** Begin Patch${nl}*** Update File: $REPO/notes/a.md${nl}@@${nl}-x${nl}+y${nl}*** Update File: $REPO/tools/dotbot/x.py${nl}@@${nl}-a${nl}+b${nl}*** End Patch"
+  [[ "$output" == *"vendored or inside a submodule"* ]]
+  run -2 copilot_patch "*** Begin Patch${nl}*** Update File: $REPO/notes/a.md${nl}*** Move to: $REPO/config/secrets.d/x${nl}*** End Patch"
+  run -2 copilot_patch "*** Begin Patch${nl}*** Delete File: $REPO/config/fish/functions/bass.fish${nl}*** End Patch"
+  run -2 copilot_patch "*** Begin Patch${nl}  *** Update File: $REPO/config/fish/secrets.d/github.fish${nl}*** End Patch"
+  # No file header at all: nothing to check, so it fails closed.
+  run -2 copilot_patch "*** Begin Patch${nl}*** End Patch"
+  [[ "$output" == *"invalid hook payload"* ]]
+}
+
+# Copilot treats a failing hook (exit 2) as a deny with no reason attached, so
+# under Copilot a refusal is its JSON decision on stdout with exit 0.
+@test "pre-edit-block: under Copilot a refusal is a JSON deny carrying its reason" {
+  export COPILOT_PROJECT_DIR="$REPO"
+  run -0 copilot_tool Edit "{\"path\": \"$REPO/config/fish/functions/bass.fish\"}"
+  [ "$(printf '%s' "$output" | jq -r '.permissionDecision')" = "deny" ]
+  [[ "$(printf '%s' "$output" | jq -r '.permissionDecisionReason')" == *"vendored or inside a submodule"* ]]
+  run -0 copilot_patch "*** Begin Patch"$'\n'"*** End Patch"
+  [ "$(printf '%s' "$output" | jq -r '.permissionDecision')" = "deny" ]
+  run -0 copilot_tool Read "{\"path\": \"$REPO/AGENTS.md\"}"
+  [ -z "$output" ]
 }
