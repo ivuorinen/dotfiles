@@ -1,5 +1,8 @@
 # Warm Burnout Theme Family Implementation Plan
 
+Status: IMPLEMENTED 2026-10-19 (#783). The ANSI migration (#846, 2026-11-12) later removed its bat, fish, dircolors,
+eza, fzf, gitui and starship palettes: those apps now draw in the terminal's ANSI colours.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or
 > superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

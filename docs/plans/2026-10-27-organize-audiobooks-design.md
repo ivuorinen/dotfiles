@@ -1,5 +1,8 @@
 # Design: `x-organize-audiobooks.py` audiobook folder sorter
 
+Status: IMPLEMENTED 2026-11-01 (`eb1ff6ce`): `local/bin/x-organize-audiobooks.py`, tested in
+`tests/x-organize-audiobooks.bats`.
+
 ## Intent
 
 The audiobook library is a flat folder of single-file books from several sources (Libation, Humble Bundle, others).

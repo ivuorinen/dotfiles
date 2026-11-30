@@ -1,5 +1,9 @@
 # Theme Family Switcher Implementation Plan
 
+Status: IMPLEMENTED 2026-10-17 (#780); the unchecked boxes below were never ticked. Since #848 (2026-11-14) the
+command is `dfm theme` only: the standalone `local/bin/theme` was folded into `local/bin/dfm-theme`, tested in
+`tests/dfm-theme.bats`.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or
 > superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

@@ -1,5 +1,8 @@
 # Design: `theme` family switcher
 
+Status: IMPLEMENTED 2026-10-17 (#780). Since #848 (2026-11-14) the command is `dfm theme` only: the standalone
+`local/bin/theme` was folded into `local/bin/dfm-theme`, tested in `tests/dfm-theme.bats`.
+
 ## Intent
 
 Switching the theme family today means editing the tracked `config/theme/family` and running
