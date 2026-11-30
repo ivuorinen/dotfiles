@@ -15,7 +15,7 @@ biome = "2.6.3"
 editorconfig-checker = "4.0.2"
 usage = { version = "7.3.0", workflow = "publish-cli.yml" }
 "npm:prettier" = "3.9.10"
-"npm:markdownlint-cli" = "0.50.0"
+"npm:markdownlint-cli" = "0.50.1"
 "npm:markdown-table-formatter" = "2.1.0"
 "npm:v8r" = "6.1.0"
 # `lint-bandit` is part of the `lint` chain, so the CI gate needs bandit even
