@@ -12,6 +12,9 @@ setup()
 {
   HOOK="${BATS_TEST_DIRNAME}/../.claude/hooks/pre-bash-route.sh"
   export HOOK
+  # Set by Copilot CLI in its hooks (async-bats.sh runs this file from one);
+  # inherited, they would switch the hook off for every test below.
+  unset COPILOT_PROJECT_DIR COPILOT_HOOK_DIR
 }
 
 # Feed the hook a PreToolUse payload and echo its decision.
@@ -32,6 +35,17 @@ decision()
     return 0
   fi
   printf '%s' "$out" | jq -r '.hookSpecificOutput.permissionDecision // "allow"'
+}
+
+# Copilot CLI runs this repo's .claude/settings.json hooks but has no ctx_*
+# tools, so the whole hook exits before reading the payload there.
+@test "pre-bash-route: no-ops under Copilot CLI" {
+  [ "$(decision 'cat README.md')" = "deny" ]
+  export COPILOT_PROJECT_DIR=/repo
+  [ "$(decision 'cat README.md')" = "allow" ]
+  unset COPILOT_PROJECT_DIR
+  export COPILOT_HOOK_DIR=/repo
+  [ "$(decision 'cat README.md')" = "allow" ]
 }
 
 @test "pre-bash-route: git status is allowed, with and without -s" {

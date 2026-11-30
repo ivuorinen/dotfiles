@@ -8,6 +8,13 @@
 # Never blocks — a recording failure leaves BASH_OK denying, which is the safe
 # direction.
 
+# Claude Code only: BASH_OK lives in pre-bash-route.sh, which Copilot CLI does
+# not run. A Copilot prompt recorded here would authorise a concurrent Claude
+# session's escape for a command its own user never named.
+# shellcheck source=lib/host.sh
+source "${BASH_SOURCE[0]%/*}/lib/host.sh"
+hook_is_copilot && exit 0
+
 umask 077
 out="${CLAUDE_PROJECT_DIR:-$PWD}/.claude/.last-prompt"
 jq -r '.prompt // ""' > "$out" 2> /dev/null || : > "$out"

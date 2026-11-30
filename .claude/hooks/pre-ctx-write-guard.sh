@@ -10,6 +10,10 @@
 # stderr.
 set -euo pipefail
 
+# Claude Code only: Copilot CLI has no ctx_* tools. Inline rather than
+# lib/host.sh's hook_is_copilot: nothing may run ahead of the fail-closed checks.
+[[ -n "${COPILOT_PROJECT_DIR:-}${COPILOT_HOOK_DIR:-}" ]] && exit 0
+
 # block WHY — refuse the call with WHY as the reason Claude sees.
 block()
 {

@@ -11,6 +11,9 @@
 
 set -uo pipefail
 
+# Claude Code only: Copilot CLI has no ctx_* tools (lib/host.sh, hook_is_copilot).
+[[ -n "${COPILOT_PROJECT_DIR:-}${COPILOT_HOOK_DIR:-}" ]] && exit 0
+
 input=$(cat)
 
 # Only inspect responses from context-mode tools. Any other tool (e.g.

@@ -19,12 +19,26 @@ setup()
   HOOK="${BATS_TEST_DIRNAME}/../.claude/hooks/post-tool-context-mode-check.sh"
   CTX=mcp__plugin_context-mode_context-mode__ctx_execute
   export HOOK CTX
+  # Set by Copilot CLI in its hooks (async-bats.sh runs this file from one);
+  # inherited, they would switch the hook off for every test below.
+  unset COPILOT_PROJECT_DIR COPILOT_HOOK_DIR
 }
 
 check()
 {
   jq -cn --arg tool "$1" --arg resp "$2" \
     '{tool_name: $tool, tool_response: $resp}' | bash "$HOOK"
+}
+
+@test "post-tool-context-mode-check: no-ops under Copilot CLI" {
+  run -2 check "$CTX" 'Batch execution error: boom'
+  export COPILOT_PROJECT_DIR=/repo
+  run -0 check "$CTX" 'Batch execution error: boom'
+  [ -z "$output" ]
+  unset COPILOT_PROJECT_DIR
+  export COPILOT_HOOK_DIR=/repo
+  run -0 check "$CTX" 'Batch execution error: boom'
+  [ -z "$output" ]
 }
 
 @test "post-tool-context-mode-check: catches the upgrade banner" {

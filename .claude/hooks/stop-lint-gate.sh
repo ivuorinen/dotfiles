@@ -2,6 +2,13 @@
 # Stop gate: run `mise run lint` before Claude finishes.
 # Exit 2 sends feedback back and keeps Claude working.
 
+# Claude Code only. Copilot CLI kills a hook after 30 seconds and then lets the
+# agent stop, and the registration cannot carry a Copilot timeout without
+# changing Claude's: there the gate only stalled every stop and never finished.
+# shellcheck source=lib/host.sh
+source "${BASH_SOURCE[0]%/*}/lib/host.sh"
+hook_is_copilot && exit 0
+
 cd "$CLAUDE_PROJECT_DIR" || exit 0
 
 # The lint chain is the `lint` file task in .mise/tasks/; mise puts its pinned tools

@@ -20,6 +20,9 @@ setup()
 {
   HOOK="${BATS_TEST_DIRNAME}/../.claude/hooks/pre-ctx-write-guard.sh"
   export HOOK
+  # Set by Copilot CLI in its hooks (async-bats.sh runs this file from one);
+  # inherited, they would switch the hook off for every test below.
+  unset COPILOT_PROJECT_DIR COPILOT_HOOK_DIR
 }
 
 # ctx_execute shape: the code and an optional file it receives in $CTX_FILE.
@@ -40,6 +43,17 @@ batch()
 index()
 {
   jq -cn --arg p "$1" '{tool_input: {path: $p}}' | bash "$HOOK"
+}
+
+@test "pre-ctx-write-guard: no-ops under Copilot CLI" {
+  run -2 code 'rm tools/dotbot/src/cli.py'
+  export COPILOT_PROJECT_DIR=/repo
+  run -0 code 'rm tools/dotbot/src/cli.py'
+  [ -z "$output" ]
+  unset COPILOT_PROJECT_DIR
+  export COPILOT_HOOK_DIR=/repo
+  run -0 code 'rm tools/dotbot/src/cli.py'
+  [ -z "$output" ]
 }
 
 @test "pre-ctx-write-guard: blocks writes aimed at submodule trees" {

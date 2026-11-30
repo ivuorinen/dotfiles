@@ -24,6 +24,12 @@
 
 set -u
 
+# Claude Code only. Copilot CLI runs this repo's .claude/settings.json hooks as
+# well but has no context-mode tools, so routing it to ctx_* would block every
+# shell call. Inline rather than lib/host.sh's hook_is_copilot: nothing may run
+# ahead of the fail-closed checks below.
+[[ -n "${COPILOT_PROJECT_DIR:-}${COPILOT_HOOK_DIR:-}" ]] && exit 0
+
 # Fail closed when jq is missing or the payload is not JSON. Exiting 0 here
 # silently switched off the whole policy tier, secrets guard included, while
 # pre-edit-block.sh blocked in the same situation (agent-loopholes-468c93a6).

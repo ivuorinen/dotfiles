@@ -13,6 +13,10 @@
 #
 # Usage: pre-graphify-nudge.sh read|search
 
+# Claude Code only, like the rest of the context-mode routing chain: Copilot
+# CLI uses its native tools (lib/host.sh, hook_is_copilot).
+[[ -n "${COPILOT_PROJECT_DIR:-}${COPILOT_HOOK_DIR:-}" ]] && exit 0
+
 mode="${1:-read}"
 root="${CLAUDE_PROJECT_DIR:-$PWD}"
 

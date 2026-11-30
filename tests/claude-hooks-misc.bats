@@ -37,6 +37,10 @@ setup()
   # standalone and red from the very hook that is supposed to gate it.
   unset GIT_INDEX_FILE GIT_DIR GIT_WORK_TREE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR GIT_PREFIX
 
+  # Copilot CLI sets these in its hooks, and async-bats.sh runs this suite from
+  # one; inherited, they would switch the Claude-only hooks off mid-test.
+  unset COPILOT_PROJECT_DIR COPILOT_HOOK_DIR
+
   HOOKS="${BATS_TEST_DIRNAME}/../.claude/hooks"
   WORK="$(mktemp -d)"
   export HOOKS WORK
@@ -143,6 +147,32 @@ copilot_patch()
   run -0 env COPILOT_PROJECT_DIR="$WORK" bash -c 'printf "%s" "$1" | bash "$2"' _ \
     "$(copilot_patch "$WORK/install.conf.yaml")" "$HOOKS/post-edit-dotbot-validate.sh"
   [[ "$(printf '%s' "$output" | jq -r '.additionalContext')" == *"install.conf.yaml"* ]]
+}
+
+# BASH_OK lives in pre-bash-route.sh, which Copilot does not run; a Copilot
+# prompt recorded here would authorise a concurrent Claude session's escape.
+@test "copilot: prompt-record leaves the Claude record alone" {
+  mkdir -p "$WORK/.claude"
+  printf 'earlier claude prompt' > "$WORK/.claude/.last-prompt"
+  run -0 bash -c 'printf "{\"prompt\":\"run cat please\"}" | CLAUDE_PROJECT_DIR="$1" COPILOT_PROJECT_DIR="$1" bash "$2"' \
+    _ "$WORK" "$HOOKS/prompt-record.sh"
+  [ "$(cat "$WORK/.claude/.last-prompt")" = "earlier claude prompt" ]
+}
+
+# Copilot kills a hook after 30 seconds and has no async: these two would only
+# stall it.
+@test "copilot: stop-lint-gate and async-bats no-op" {
+  mkdir -p "$WORK/bin" "$WORK/tests"
+  printf '#!/bin/sh\necho ran >> "%s"\nexit 1\n' "$WORK/ran" > "$WORK/bin/mise"
+  cp "$WORK/bin/mise" "$WORK/bin/bats"
+  chmod +x "$WORK/bin/mise" "$WORK/bin/bats"
+  : > "$WORK/tests/demo.bats"
+  run -0 env PATH="$WORK/bin:$PATH" CLAUDE_PROJECT_DIR="$WORK" COPILOT_PROJECT_DIR="$WORK" \
+    bash "$HOOKS/stop-lint-gate.sh"
+  run -0 env PATH="$WORK/bin:$PATH" CLAUDE_PROJECT_DIR="$WORK" COPILOT_HOOK_DIR="$WORK" bash -c \
+    'jq -cn --arg fp "$1" "{tool_input: {file_path: \$fp}}" | bash "$2"' _ "$WORK/demo" "$HOOKS/async-bats.sh"
+  [ -z "$output" ]
+  [ ! -e "$WORK/ran" ]
 }
 
 # --- prompt-record.sh -----------------------------------------------------
@@ -286,6 +316,15 @@ EOF
   run -0 env CLAUDE_PROJECT_DIR="$WORK" bash "$HOOKS/pre-graphify-nudge.sh" read
   # It adds context; a decision here would silently gate every Read and Bash.
   [ "$(printf '%s' "$output" | jq -r '.hookSpecificOutput.permissionDecision // "none"')" = "none" ]
+}
+
+@test "pre-graphify-nudge: silent under Copilot CLI even when a graph exists" {
+  mkdir -p "$WORK/graphify-out"
+  : > "$WORK/graphify-out/graph.json"
+  run -0 env CLAUDE_PROJECT_DIR="$WORK" COPILOT_PROJECT_DIR="$WORK" bash "$HOOKS/pre-graphify-nudge.sh" read
+  [ -z "$output" ]
+  run -0 env CLAUDE_PROJECT_DIR="$WORK" COPILOT_HOOK_DIR="$WORK" bash "$HOOKS/pre-graphify-nudge.sh" search
+  [ -z "$output" ]
 }
 
 # --- log-failures.sh ----------------------------------------------------

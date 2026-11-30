@@ -2,6 +2,13 @@
 # Async Bats runner: run matching test file when a script is edited.
 # Runs in background (async: true) — output appears on next turn.
 
+# Claude Code only. Copilot CLI's hook contract has no async, so the run would
+# hold each edit for up to its 30-second hook limit, and plain-text output never
+# reaches its agent.
+# shellcheck source=lib/host.sh
+source "${BASH_SOURCE[0]%/*}/lib/host.sh"
+hook_is_copilot && exit 0
+
 fp=$(jq -r '.tool_input.file_path // empty')
 [[ -z "$fp" ]] && exit 0
 

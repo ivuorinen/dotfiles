@@ -19,6 +19,9 @@ setup()
   RULE="${BATS_TEST_DIRNAME}/../.claude/rules/vendored-files.md"
   REPO=$(cd "${BATS_TEST_DIRNAME}/.." && pwd)
   export HOOKS REPO
+  # Set by Copilot CLI in its hooks (async-bats.sh runs this file from one);
+  # inherited, they would switch the Claude-only hooks off mid-test.
+  unset COPILOT_PROJECT_DIR COPILOT_HOOK_DIR
 }
 
 # Print one concrete sample path per `paths:` glob: `**` and `*` become a
