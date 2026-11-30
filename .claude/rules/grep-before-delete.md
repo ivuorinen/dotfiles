@@ -21,8 +21,9 @@ graphify explain '<script>.bats'     # which cases a test file holds
 graphify path '<script>' '<script>.bats'
 ```
 
-answers the test-to-code direction. Both commands print output, so run them
-through `ctx_execute` (`.claude/rules/graphify-first.md`). Two limits keep
+answers the test-to-code direction. Both commands print output, so under
+Claude Code run them through `ctx_execute` (`.claude/rules/graphify-first.md`);
+Copilot CLI uses its own shell tool. Two limits keep
 `git grep` the authority for deletions:
 
 1. Edges come from path references and the `tests/<name>.bats` ↔

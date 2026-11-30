@@ -9,8 +9,9 @@ where something lives — run `graphify query "<question>"` first whenever
 `graphify-out/graph.json` exists. Use `graphify path "<A>" "<B>"` for
 relationships and `graphify explain "<concept>"` for a focused concept.
 These return a scoped subgraph, far smaller than `GRAPH_REPORT.md` or raw
-grep output. They print output, so run them through `ctx_execute` /
-`ctx_batch`; `pre-bash-route.sh` denies them on `Bash`.
+grep output. They print output, so under Claude Code run them through
+`ctx_execute` / `ctx_batch` (`pre-bash-route.sh` denies them on `Bash`);
+Copilot CLI runs them with its own shell tool.
 
 Use `graphify-out/wiki/index.md` for broad navigation when it exists, never
 raw source browsing.
@@ -38,7 +39,8 @@ else. It is a personal skill, not part of this repo: `graphify install
 skill's instructions match the CLI.
 
 A `PreToolUse` hook on `Read` and `Bash` prints a one-line reminder per call
-(`.claude/hooks/pre-graphify-nudge.sh`). It is a nudge, not a copy of this
+(`.claude/hooks/pre-graphify-nudge.sh`; Claude Code only, silent under
+Copilot CLI). It is a nudge, not a copy of this
 rule — this file is the authority, and it stays deliberately short because
 the hook is paid per tool call rather than per session. Pass the same
 instruction to subagents doing code exploration.

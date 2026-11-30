@@ -10,8 +10,10 @@ allowed-tools: Read, Grep, mcp__plugin_context-mode_context-mode__ctx_batch
 
 After editing any shell script in `local/bin/`, `scripts/`, or `config/`
 (files with a `#!` shebang or `# shellcheck shell=` directive),
-validate it. Run every command below through `ctx_batch`
-(`.claude/rules/bash-routing.md`); `Bash` denies them.
+validate it. Under Claude Code, run every command below through
+context-mode's batch tool (`ctx_batch`; `.claude/rules/bash-routing.md`
+owns the routing and the tool's name), because `Bash` denies them. Under
+Copilot CLI, run them with its own shell tool.
 
 ## 1. Determine the shell
 

@@ -4,6 +4,9 @@ description: "Shell command routing — ctx_batch is the default tool for all co
 
 # Bash routing — ctx_batch is the default
 
+**Host scope: Claude Code only** (`context-mode.md`, "Host scope").
+Under GitHub Copilot CLI, ignore this file and use Copilot's native tools.
+
 ALWAYS use `mcp__plugin_context-mode_context-mode__ctx_batch` for shell
 commands. The default tool for ANY shell invocation in this repo is
 `ctx_batch` — `Bash` is the exception, not the rule.

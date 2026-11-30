@@ -7,7 +7,9 @@ description: "EditorConfig adherence is mandatory for every file edit in this re
 Every edit and every write to a tracked file in this repo must
 conform to `.editorconfig`. The Stop-hook lint gate runs
 `editorconfig-checker` via `mise run lint-ec`, and a violation blocks
-the turn from finishing.
+the turn from finishing. Copilot CLI runs no Stop gate here: under
+Copilot, run `mise exec -- editorconfig-checker <file>` on every file you
+touched before finishing.
 
 ## Default rules (`[*]`)
 

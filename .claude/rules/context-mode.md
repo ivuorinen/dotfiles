@@ -8,6 +8,14 @@ context-mode MCP tools protect the context window from flooding. A
 single unrouted command can dump 56 KB into context and waste the
 session. These rules are not optional.
 
+**Host scope: Claude Code only.** GitHub Copilot CLI reads
+`.claude/rules/` and runs the `.claude/settings.json` hooks too, but it
+has no context-mode tools. Under Copilot, this file and every other
+instruction in this repo to route work through `ctx_*` or context-mode
+do not apply: use Copilot's native tools. The routing hooks exit at once
+when `COPILOT_PROJECT_DIR` or `COPILOT_HOOK_DIR` is set, and
+`config/copilot/settings.json` turns off the plugin and those hooks.
+
 ## BLOCKED commands — never attempt these
 
 ### curl / wget

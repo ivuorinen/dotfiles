@@ -10,9 +10,11 @@ allowed-tools: Bash, Read, mcp__plugin_context-mode_context-mode__ctx_batch
 
 # Validate fish scripts
 
-After editing any `.fish` file in `config/fish/`, validate it. Run the
-checks below through `ctx_batch` (`.claude/rules/bash-routing.md`);
-`Bash` denies them. Only the in-place `fish_indent --write` runs on `Bash`.
+After editing any `.fish` file in `config/fish/`, validate it. Under Claude
+Code, run the checks below through context-mode's batch tool (`ctx_batch`;
+`.claude/rules/bash-routing.md` owns the routing and the tool's name),
+because `Bash` denies them; only the in-place `fish_indent --write` runs on
+`Bash`. Under Copilot CLI, run all of them with its own shell tool.
 
 ## 1. Syntax check
 

@@ -34,5 +34,6 @@ end
 ## 3. Validate
 
 Run the `fish-validate` skill on the new file. It owns the check
-commands and routes them through `ctx_batch`, which
-`.claude/rules/bash-routing.md` requires.
+commands and how each host runs them (context-mode under Claude Code,
+per `.claude/rules/bash-routing.md`; the native shell tool under Copilot
+CLI).

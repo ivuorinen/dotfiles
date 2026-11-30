@@ -43,5 +43,6 @@ rename these subcommands (`.claude/rules/no-hook-bypass.md`).
     For "smart groups", split by what a revert would need to isolate:
     repo toolchain (`.mise/config.toml`), security tools, other global pins.
 - `git-hunk list` prints output, so route it through context-mode
-    (`bash-routing.md`); `git-hunk commit` is a state mutation and may
-    run under `Bash`.
+    (`bash-routing.md`) under Claude Code; Copilot CLI runs it with its own
+    shell tool. `git-hunk commit` is a state mutation and may run under
+    `Bash`.

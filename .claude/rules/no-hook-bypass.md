@@ -33,6 +33,14 @@ flags include — but are not limited to:
   `.claude/settings.json`, or using `Bash -c '…'` / heredoc tricks to
   hide a denied command inside an allowed one all count as bypass
 
+Copilot CLI host isolation is not a bypass. `config/copilot/settings.json`
+lists the four context-mode routing hooks in `disabledHooks`, and the
+Claude-only hooks exit when Copilot sets `COPILOT_PROJECT_DIR` or
+`COPILOT_HOOK_DIR` (`context-mode.md`, "Host scope"). Adding any other hook
+to that list, or setting either variable to switch a hook off, is a bypass.
+Under Copilot the Bash denies described below do not run, and this rule
+binds there all the same.
+
 `pre-bash-route.sh` denies the git and hook-runner forms above before
 its `BASH_OK` check, so the escape cannot override them, and
 `pre-ctx-write-guard.sh` denies the same forms in context-mode sandbox

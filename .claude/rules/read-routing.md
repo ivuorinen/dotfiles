@@ -4,6 +4,9 @@ description: "Read routing — ctx_execute with `file` is the default for any re
 
 # Read routing — ctx_execute with `file` is the default for analysis
 
+**Host scope: Claude Code only** (`context-mode.md`, "Host scope").
+Under GitHub Copilot CLI, ignore this file and use Copilot's native tools.
+
 Every byte `Read` returns enters the conversation and stays there for
 the rest of the session. `ctx_execute` with `file` runs code in the
 sandbox, hands it the file's path in `$CTX_FILE`, and only what you

@@ -4,6 +4,11 @@ description: "Halt and notify the user on context-mode errors or missing MCP too
 
 # context-mode issue handling
 
+**Host scope: Claude Code only** (`context-mode.md`, "Host scope").
+Under GitHub Copilot CLI, ignore this file: Copilot has no context-mode
+tools by design, so their absence there is not the failure described
+below and never a reason to stop.
+
 context-mode is load-bearing for this repo's routing rules
 (`.claude/rules/context-mode.md`, `.claude/rules/bash-routing.md`).
 A stale or broken install silently degrades the rule chain — falling

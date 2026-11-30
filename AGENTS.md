@@ -139,7 +139,7 @@ Hooks, skills and subagents live in `.claude/settings.json`,
 here — the list drifts, and the hook chain is the authority on what is
 enforced.
 
-- **Plugins** (required):
+- **Plugins** (required for Claude Code):
   - `context-mode`: Context window protection — must be
     installed for this repo. See routing rules below.
   - `context7`: Live documentation lookup
@@ -149,6 +149,27 @@ enforced.
 Mandatory MCP routing rules live in `.claude/rules/context-mode.md`.
 That file is the single source of truth — do not duplicate its content
 back into this file.
+
+context-mode is Claude Code only. GitHub Copilot CLI reads this file,
+`.claude/rules/` and the `.claude/settings.json` hooks, but uses its
+native tools: the four routing hooks (`pre-bash-route.sh`,
+`pre-graphify-nudge.sh`, `pre-ctx-write-guard.sh`,
+`post-tool-context-mode-check.sh`) exit at once when
+`COPILOT_PROJECT_DIR` or `COPILOT_HOOK_DIR` is set, and
+`config/copilot/settings.json` turns off `context-mode@context-mode` and
+lists those hooks' registrations in `disabledHooks`. Each key is
+Copilot's content hash of one registration (`hooks.discover` reports it
+as `disableKey`), so editing a registration in `.claude/settings.json`
+changes its key; the in-script check still covers the hook until the
+list is refreshed.
+
+The other hooks are host-aware through `.claude/hooks/lib/host.sh`:
+`pre-edit-block.sh` and the post-edit hooks read Copilot's tool inputs
+and answer in its output contract, while `prompt-record.sh`,
+`async-bats.sh` and `stop-lint-gate.sh` exit at once under Copilot. So
+under Copilot nothing runs the Stop lint gate or the Bash policy denies
+in `lib/bash-policy.sh`: run `mise run lint` before finishing, and the
+rules those denies enforce bind all the same.
 
 ## graphify
 

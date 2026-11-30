@@ -33,9 +33,10 @@ not a guess; it needs no evidence beyond the user's request.
 Before writing any key or value in a schema-less file, at least one of the
 following must be true:
 
-1. **Docs fetched in this session**: call `ctx_index(url, source)` on the
-    tool's official reference page and quote the exact key from the returned
-    content. A previous session's fetch does not count — fetch again.
+1. **Docs fetched in this session**: call `ctx_index(url, source)` (Copilot
+    CLI: its native web fetch tool) on the tool's official reference page and
+    quote the exact key from the returned content. A previous session's fetch
+    does not count — fetch again.
 2. **Tool's schema dump or man page**: run `<tool> schema`, `<tool>
     --print-schema`, or `man <tool>` and quote the key from that output.
     `--help` output is supporting evidence only — most tools document a
