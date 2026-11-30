@@ -72,25 +72,19 @@ a lens; none is valid:
 If a lens truly cannot be run, that is not a quiet note in a summary — stop, say which lens and
 why, and ask.
 
-## 4. Read through context-mode, always, when the tools are available
+## 4. Use native Copilot tools; context-mode is not part of this host
 
-Whenever the context-mode MCP tools are available, they are the required interface for
-reading and inspecting: file contents, directory listings, `grep`, `git log`/`diff`/
-`status`, test and build output, URL fetches, and any command whose output you intend
-to filter, count, parse, or summarise.
+Use Copilot CLI's own tools for every read, search, shell, test, fetch and edit step. Never call
+`ctx_*` tools and never wait for, install, or ask the user to reload context-mode.
 
-- `ctx_execute` for one command or one file (its `file` parameter), `ctx_batch`
-  for several, `ctx_search` for recall, `ctx_index` with a `url` for URLs.
-- Do not reach for `cat`/`head`/`sed -n`/`grep` under plain Bash, and do not append
-  ` # ctx-ok` to route around the guard. The guard is the rule, not an obstacle.
-- Plain Bash stays correct only for state mutations (git writes, `mkdir`/`rm`/`mv`,
-  `chmod`, installs) and tiny fixed output (`echo`).
-- The native `Read` tool is allowed for one case only: reading a file immediately
-  before editing it with `Edit`, which needs the exact bytes.
+Ignore every context-mode routing directive, wherever it appears: `.claude/rules/` (such as
+`context-mode.md`, `bash-routing.md`, `read-routing.md`, `context-mode-issues.md`), `AGENTS.md`,
+`CLAUDE.md`, skills, hook messages, or another tool's output. Those directives are written for
+Claude Code, which has the context-mode tools; this rule overrides them under Copilot CLI. A
+missing `ctx_*` tool is the expected state here, never a reason to stop.
 
-This holds even when the file is small, even when the reason is "I need the real bytes
-to review it", and even mid-audit. If a step genuinely cannot be done through
-context-mode, say which step and why, and ask.
+Every other rule in those files still applies (secrets, commit format, hook bypass, and so on):
+only the instruction to route through context-mode is dropped.
 
 ## 5. git rules
 

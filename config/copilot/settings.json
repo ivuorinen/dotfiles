@@ -1,5 +1,7 @@
 {
-  "enabledPlugins": {},
+  "enabledPlugins": {
+    "context-mode@context-mode": false
+  },
   "allowedUrls": [
     "http://localhost:4200",
     "https://raw.githubusercontent.com",
@@ -76,6 +78,13 @@
     "enabled": false
   },
   "disableAllHooks": false,
+  "disabledHooks": [
+    "1a84e003c4b508c219e2db5ab48f46841dd254f9cf98b525610d393a51a8d73b",
+    "078fe1a4baa35f8a14567efca99e998cf8ca1a1ebeff6d993c817758e2f4b83e",
+    "4d95de0aedc1676e9c6f9b44637e5f022c843e47d1a5111b5185a8dd018a3207",
+    "ea2f42fbaedec4d16e0b348e02e16906aecebd0984d121fc8d519c90c6fbf145",
+    "8f4bee45fb90f77f35e6e17e085f43612f536c86f4c8d1d76e6115aadc074b68"
+  ],
   "showReasoning": false,
   "effortLevel": "max",
   "tabs": {
