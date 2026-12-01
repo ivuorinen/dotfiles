@@ -70,7 +70,7 @@ go = "1.27.4"
 node = "lts"
 python = "3.14"
 rust = "1.99.1"
-uv = "0.13.7"
+uv = "0.13.10"
 
 # Shell, prompt & terminal sessions
 "github:joshmedeski/sesh" = "2.34.0"
