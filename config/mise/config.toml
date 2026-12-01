@@ -185,7 +185,7 @@ hadolint = "2.15.1"
 # the install; allow_low_downloads approves this package only.
 "npm:@zabaca/mermaid-validate" = { version = "latest", allow_low_downloads = true }
 "npm:prettier" = "3.9.10"
-ruff = "0.17.3"
+ruff = "0.17.6"
 shellcheck = "0.11.0"
 shfmt = "3.14.1"
 "aqua:SonarSource/sonarqube-cli" = "1.12.0.17622"
