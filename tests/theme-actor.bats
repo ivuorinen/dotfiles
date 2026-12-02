@@ -1,13 +1,17 @@
 #!/usr/bin/env bats
 
+# bats file_tags=theme
+
 setup()
 {
-  TMPDIR_TEST="$(mktemp -d)"
+  load 'test_helper/common'
+  common_setup
+  TMPDIR_TEST="$BATS_TEST_TMPDIR/work"
+  mkdir -p "$TMPDIR_TEST"
   export XDG_STATE_HOME="$TMPDIR_TEST"
   export THEME_HANDLERS_DIR="$TMPDIR_TEST/handlers.d"
   mkdir -p "$THEME_HANDLERS_DIR"
   APPLY="$BATS_TEST_DIRNAME/../config/theme/apply"
-  export DOTFILES="$BATS_TEST_DIRNAME/.."
   export DOTFILES_THEME_FAMILY=catppuccin
 }
 
@@ -22,10 +26,10 @@ STUB
 
 @test "apply: records the applied family" {
   run "$APPLY" dark
-  [ "$status" -eq 0 ]
-  [ "$(cat "$TMPDIR_TEST/dotfiles-theme/applied-family")" = "catppuccin" ]
+  assert_success
+  assert_equal "$(cat "$TMPDIR_TEST/dotfiles-theme/applied-family")" "catppuccin"
   # The choice file belongs to the user (`dfm theme family`); apply never writes it.
-  [ ! -e "$TMPDIR_TEST/dotfiles-theme/choice" ]
+  assert_not_exists "$TMPDIR_TEST/dotfiles-theme/choice"
 }
 
 @test "apply: drops an older apply's family record and never reads it" {
@@ -35,9 +39,9 @@ STUB
   echo kanagawa > "$state/family"
   unset DOTFILES_THEME_FAMILY
   run "$APPLY" dark
-  [ "$status" -eq 0 ]
-  [ ! -e "$state/family" ]
-  [ "$(cat "$state/applied-family")" = "$(cat "$DOTFILES/config/theme/family")" ]
+  assert_success
+  assert_not_exists "$state/family"
+  assert_equal "$(cat "$state/applied-family")" "$(cat "$DOTFILES/config/theme/family")"
 }
 
 @test "apply: same mode and family skips the handlers" {
@@ -52,7 +56,7 @@ STUB
   TMPDIR_TEST="$TMPDIR_TEST" "$APPLY" dark
   DOTFILES_THEME_FAMILY=kanagawa TMPDIR_TEST="$TMPDIR_TEST" "$APPLY" dark
   [ "$(wc -l < "$TMPDIR_TEST/handler-runs")" -eq 2 ]
-  [ "$(cat "$TMPDIR_TEST/dotfiles-theme/applied-family")" = "kanagawa" ]
+  assert_equal "$(cat "$TMPDIR_TEST/dotfiles-theme/applied-family")" "kanagawa"
 }
 
 @test "apply: logs stderr from a handler that exits 0 at INFO" {
@@ -63,35 +67,30 @@ exit 0
 STUB
   chmod +x "$THEME_HANDLERS_DIR/notes"
   run "$APPLY" dark
-  [ "$status" -eq 0 ]
+  assert_success
   grep -q "INFO handler 'notes': theme: active family ships no palette" "$TMPDIR_TEST/dotfiles-theme/log"
-  [ ! -e "$TMPDIR_TEST/dotfiles-theme/.handler-notes.err" ]
+  assert_not_exists "$TMPDIR_TEST/dotfiles-theme/.handler-notes.err"
 }
 
 @test "apply: an unresolvable family still runs handlers and logs a WARN" {
   counting_handler
   DOTFILES_THEME_FAMILY=../nope TMPDIR_TEST="$TMPDIR_TEST" run "$APPLY" dark
-  [ "$status" -eq 0 ]
+  assert_success
   [ "$(wc -l < "$TMPDIR_TEST/handler-runs")" -eq 1 ]
   grep -q 'family unresolvable' "$TMPDIR_TEST/dotfiles-theme/log"
-  [ "$(cat "$TMPDIR_TEST/dotfiles-theme/applied-family")" = "-" ]
-}
-
-teardown()
-{
-  rm -rf "$TMPDIR_TEST"
+  assert_equal "$(cat "$TMPDIR_TEST/dotfiles-theme/applied-family")" "-"
 }
 
 @test "apply: rejects unknown mode" {
   run "$APPLY" purple
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"unknown mode 'purple'"* ]]
+  assert_failure 2
+  assert_output --partial "unknown mode 'purple'"
 }
 
 @test "apply: writes mode atomically when valid" {
   run "$APPLY" light
-  [ "$status" -eq 0 ]
-  [ "$(cat "$TMPDIR_TEST/dotfiles-theme/mode")" = "light" ]
+  assert_success
+  assert_equal "$(cat "$TMPDIR_TEST/dotfiles-theme/mode")" "light"
 }
 
 @test "apply: idempotent (skip handlers on no-change)" {
@@ -104,7 +103,7 @@ STUB
   rm -f "$TMPDIR_TEST/handler-ran-light"
   TMPDIR_TEST="$TMPDIR_TEST" "$APPLY" light
   # Second call should NOT have re-run the handler
-  [ ! -f "$TMPDIR_TEST/handler-ran-light" ]
+  assert_file_not_exists "$TMPDIR_TEST/handler-ran-light"
 }
 
 @test "apply: forks each handler in parallel with mode arg" {
@@ -118,8 +117,8 @@ echo "h2 $1" > "${TMPDIR_TEST}/h2.out"
 STUB
   chmod +x "$THEME_HANDLERS_DIR/h1" "$THEME_HANDLERS_DIR/h2"
   TMPDIR_TEST="$TMPDIR_TEST" "$APPLY" dark
-  [ "$(cat "$TMPDIR_TEST/h1.out")" = "h1 dark" ]
-  [ "$(cat "$TMPDIR_TEST/h2.out")" = "h2 dark" ]
+  assert_equal "$(cat "$TMPDIR_TEST/h1.out")" "h1 dark"
+  assert_equal "$(cat "$TMPDIR_TEST/h2.out")" "h2 dark"
 }
 
 @test "apply: continues when one handler fails" {
@@ -133,8 +132,8 @@ exit 7
 STUB
   chmod +x "$THEME_HANDLERS_DIR/ok" "$THEME_HANDLERS_DIR/bad"
   TMPDIR_TEST="$TMPDIR_TEST" run "$APPLY" light
-  [ "$status" -eq 0 ]
-  [ "$(cat "$TMPDIR_TEST/ok.out")" = "ok light" ]
+  assert_success
+  assert_equal "$(cat "$TMPDIR_TEST/ok.out")" "ok light"
   grep -q "WARN handler 'bad' exit=7" "$TMPDIR_TEST/dotfiles-theme/log"
 }
 
@@ -166,13 +165,13 @@ lock_is_free()
   failing_handler
   counting_handler
   TMPDIR_TEST="$TMPDIR_TEST" run "$APPLY" dark
-  [ "$status" -eq 0 ]
-  [ "$(cat "$TMPDIR_TEST/dotfiles-theme/mode")" = "dark" ]
-  [ "$(cat "$TMPDIR_TEST/dotfiles-theme/retry")" = "flaky" ]
+  assert_success
+  assert_equal "$(cat "$TMPDIR_TEST/dotfiles-theme/mode")" "dark"
+  assert_equal "$(cat "$TMPDIR_TEST/dotfiles-theme/retry")" "flaky"
   grep -q 'handler failure; retrying flaky' "$TMPDIR_TEST/dotfiles-theme/log"
   age_retry_file
   TMPDIR_TEST="$TMPDIR_TEST" run "$APPLY" dark
-  [ "$status" -eq 0 ]
+  assert_success
   [ "$(wc -l < "$TMPDIR_TEST/flaky-runs")" -eq 2 ]
   [ "$(wc -l < "$TMPDIR_TEST/handler-runs")" -eq 1 ]
 }
@@ -191,8 +190,8 @@ lock_is_free()
   printf '#!/usr/bin/env bash\nexit 0\n' > "$THEME_HANDLERS_DIR/flaky"
   age_retry_file
   TMPDIR_TEST="$TMPDIR_TEST" run "$APPLY" dark
-  [ "$status" -eq 0 ]
-  [ ! -e "$TMPDIR_TEST/dotfiles-theme/retry" ]
+  assert_success
+  assert_not_exists "$TMPDIR_TEST/dotfiles-theme/retry"
 }
 
 @test "apply: a mode change runs every handler despite a pending retry" {
@@ -221,7 +220,7 @@ STUB
   wait
   # One run from the flip, one retry for the whole window.
   [ "$(wc -l < "$TMPDIR_TEST/flaky-runs")" -eq 2 ]
-  [ "$(cat "$TMPDIR_TEST/dotfiles-theme/retry")" = "flaky" ]
+  assert_equal "$(cat "$TMPDIR_TEST/dotfiles-theme/retry")" "flaky"
   lock_is_free
 }
 
@@ -247,9 +246,9 @@ STUB
   sleep 0.5
   "$APPLY" light
   wait
-  [ "$(cat "$TMPDIR_TEST/order")" = "$(printf 'dark\nlight')" ]
-  [ "$(cat "$TMPDIR_TEST/dotfiles-theme/mode")" = "light" ]
-  [ "$(cat "$TMPDIR_TEST/dotfiles-theme/retry")" = "flaky" ]
+  assert_equal "$(cat "$TMPDIR_TEST/order")" "$(printf 'dark\nlight')"
+  assert_equal "$(cat "$TMPDIR_TEST/dotfiles-theme/mode")" "light"
+  assert_equal "$(cat "$TMPDIR_TEST/dotfiles-theme/retry")" "flaky"
 }
 
 @test "apply: an unresolvable family is not re-applied by every shell" {
@@ -279,7 +278,7 @@ STUB
   done
   TMPDIR_TEST="$TMPDIR_TEST" run "$APPLY" dark
   kill "$holder"
-  [ "$status" -eq 0 ]
+  assert_success
   [ "$(wc -l < "$TMPDIR_TEST/flaky-runs")" -eq 1 ]
 }
 
@@ -291,7 +290,7 @@ STUB
   wait "$dead"
   echo "$dead" > "$TMPDIR_TEST/dotfiles-theme/apply.lock"
   TMPDIR_TEST="$TMPDIR_TEST" run "$APPLY" dark
-  [ "$status" -eq 0 ]
+  assert_success
   [ "$(wc -l < "$TMPDIR_TEST/handler-runs")" -eq 1 ]
   lock_is_free
 }
@@ -305,7 +304,7 @@ STUB
   start=$SECONDS
   run "$APPLY" dark
   elapsed=$((SECONDS - start))
-  [ "$status" -eq 0 ]
+  assert_success
   [ "$elapsed" -lt 10 ]
   grep -q "WARN handler 'slow' exit=124" "$TMPDIR_TEST/dotfiles-theme/log"
 }
@@ -315,9 +314,9 @@ STUB
   mkdir -p "$TMPDIR_TEST/dotfiles-theme"
   echo kanagawa > "$TMPDIR_TEST/dotfiles-theme/choice"
   run "$APPLY" dark
-  [ "$status" -eq 0 ]
-  [ "$(cat "$TMPDIR_TEST/dotfiles-theme/applied-family")" = "kanagawa" ]
-  [ "$(cat "$TMPDIR_TEST/dotfiles-theme/choice")" = "kanagawa" ]
+  assert_success
+  assert_equal "$(cat "$TMPDIR_TEST/dotfiles-theme/applied-family")" "kanagawa"
+  assert_equal "$(cat "$TMPDIR_TEST/dotfiles-theme/choice")" "kanagawa"
 }
 
 # Records the generation a handler sees while it runs, or "none".
@@ -334,24 +333,24 @@ STUB
 @test "apply: writes a new generation after the handlers finish" {
   generation_handler
   TMPDIR_TEST="$TMPDIR_TEST" run "$APPLY" dark
-  [ "$status" -eq 0 ]
+  assert_success
   first="$(cat "$TMPDIR_TEST/dotfiles-theme/generation")"
   [ -n "$first" ]
-  [ "$(cat "$TMPDIR_TEST/seen")" = "none" ]
+  assert_equal "$(cat "$TMPDIR_TEST/seen")" "none"
   TMPDIR_TEST="$TMPDIR_TEST" run "$APPLY" light
-  [ "$status" -eq 0 ]
+  assert_success
   # The handler still saw the first stamp: the new one lands after it.
-  [ "$(cat "$TMPDIR_TEST/seen")" = "$first" ]
-  [ "$(cat "$TMPDIR_TEST/dotfiles-theme/generation")" != "$first" ]
+  assert_equal "$(cat "$TMPDIR_TEST/seen")" "$first"
+  assert_not_equal "$(cat "$TMPDIR_TEST/dotfiles-theme/generation")" "$first"
 }
 
 @test "apply: a skipped apply leaves the generation unchanged" {
   run "$APPLY" dark
-  [ "$status" -eq 0 ]
+  assert_success
   first="$(cat "$TMPDIR_TEST/dotfiles-theme/generation")"
   run "$APPLY" dark
-  [ "$status" -eq 0 ]
-  [ "$(cat "$TMPDIR_TEST/dotfiles-theme/generation")" = "$first" ]
+  assert_success
+  assert_equal "$(cat "$TMPDIR_TEST/dotfiles-theme/generation")" "$first"
 }
 
 # --force (dfm theme reapply) re-runs every handler at an unchanged mode and
@@ -364,25 +363,25 @@ STUB
   first="$(cat "$TMPDIR_TEST/dotfiles-theme/generation")"
   sleep 1
   TMPDIR_TEST="$TMPDIR_TEST" run "$APPLY" --force dark
-  [ "$status" -eq 0 ]
+  assert_success
   [ "$(wc -l < "$TMPDIR_TEST/handler-runs")" -eq 2 ]
-  [ "$(cat "$TMPDIR_TEST/dotfiles-theme/generation")" != "$first" ]
+  assert_not_equal "$(cat "$TMPDIR_TEST/dotfiles-theme/generation")" "$first"
 }
 
 @test "apply --force: exits 1 and names a failed handler" {
   printf '#!/usr/bin/env bash\necho broken >&2\nexit 3\n' > "$THEME_HANDLERS_DIR/broken"
   chmod +x "$THEME_HANDLERS_DIR/broken"
   run "$APPLY" --force dark
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"handlers failed: broken"* ]]
+  assert_failure 1
+  assert_output --partial "handlers failed: broken"
   # The plain apply keeps its contract: a handler failure is logged, exit 0.
   run "$APPLY" light
-  [ "$status" -eq 0 ]
+  assert_success
 }
 
 @test "apply --force: rejects a missing or unknown mode" {
   run "$APPLY" --force
-  [ "$status" -eq 2 ]
+  assert_failure 2
   run "$APPLY" --force dusk
-  [ "$status" -eq 2 ]
+  assert_failure 2
 }

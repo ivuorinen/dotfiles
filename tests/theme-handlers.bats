@@ -1,26 +1,35 @@
 #!/usr/bin/env bats
 
+# bats file_tags=theme
+
 setup()
 {
-  TMPDIR_TEST="$(mktemp -d)"
+  # Where tmux-palette finds catppuccin/tmux, under the developer's own HOME,
+  # which common_setup moves.
+  TMUX_PLUGIN="$HOME/.local/share/tmux/plugins/tmux"
+  load 'test_helper/common'
+  common_setup
+  TMPDIR_TEST="$BATS_TEST_TMPDIR/work"
+  mkdir -p "$TMPDIR_TEST"
   export XDG_STATE_HOME="$TMPDIR_TEST"
   # handlers.d/claude must never rewrite the developer's real settings.
   export CLAUDE_CONFIG_DIR="$TMPDIR_TEST/claude"
   HD="$BATS_TEST_DIRNAME/../config/theme/handlers.d"
-  export DOTFILES="$BATS_TEST_DIRNAME/.."
   # Pin the family so assertions don't follow the tracked default.
   export DOTFILES_THEME_FAMILY=catppuccin
   # Never touch the developer's real tmux server: a private socket dir,
-  # and no inherited $TMUX pointing at the outer session.
-  export TMUX_TMPDIR="$TMPDIR_TEST/tmux"
-  mkdir -p "$TMUX_TMPDIR"
+  # and no inherited $TMUX pointing at the outer session. The dir is under
+  # /tmp, not BATS_TEST_TMPDIR: the socket path must fit macOS's 104-byte
+  # sun_path, and a deep TMPDIR overflows it.
+  TMUX_TMPDIR="$(mktemp -d /tmp/tmx.XXXXXX)"
+  export TMUX_TMPDIR
   unset TMUX
 }
 
 teardown()
 {
   tmux kill-server 2> /dev/null || true
-  rm -rf "$TMPDIR_TEST"
+  rm -rf -- "$TMUX_TMPDIR"
 }
 
 # A DOTFILES tree whose only family ("bare") ships no palettes at all,
@@ -38,7 +47,7 @@ bare_family()
 
 @test "tmux handler: succeeds even when no tmux server is running" {
   run "$HD/tmux" dark
-  [ "$status" -eq 0 ]
+  assert_success
 }
 
 # Throwaway server whose pane runs `sleep`, not a shell: a shell pane
@@ -72,10 +81,10 @@ set -ga @theme_test_loads x
 run-shell '"$DOTFILES/config/theme/tmux-palette" dark'
 STUB
   THEME_TMUX_CONF="$TMPDIR_TEST/tmux.conf" run timeout 5s "$HD/tmux" dark
-  [ "$status" -eq 0 ]
-  [ "$(wait_for_option @theme_test_loads)" = "x" ]
+  assert_success
+  assert_equal "$(wait_for_option @theme_test_loads)" "x"
   sleep 1
-  [ "$(tmux show -gv @theme_test_loads)" = "x" ]
+  assert_equal "$(tmux show -gv @theme_test_loads)" "x"
 }
 
 @test "tmux handler: a slow config reload does not block apply's budget" {
@@ -86,7 +95,7 @@ STUB
   printf '%s\n' "run-shell 'sleep 8'" 'set -g @theme_test_done yes' > "$TMPDIR_TEST/tmux.conf"
   local start=$SECONDS
   THEME_TMUX_CONF="$TMPDIR_TEST/tmux.conf" run timeout 5s "$HD/tmux" dark
-  [ "$status" -eq 0 ]
+  assert_success
   ((SECONDS - start < 3))
 }
 
@@ -111,20 +120,20 @@ STUB
     sleep 0.1
   done
   PATH="$TMPDIR_TEST/bin:$PATH" THEME_TMUX_CONF="$TMPDIR_TEST/tmux.conf" run "$HD/tmux" dark --now
-  [ "$status" -eq 0 ]
+  assert_success
   for _ in $(seq 1 20); do
     [[ -e "$got" ]] && break
     sleep 0.1
   done
-  [ -e "$got" ]
+  assert_exists "$got"
 }
 
 @test "tmux handler: a missing config fails loudly" {
   command -v tmux > /dev/null 2>&1 || skip "tmux not installed"
   test_server
   THEME_TMUX_CONF="$TMPDIR_TEST/nope.conf" run "$HD/tmux" dark
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"missing config"* ]]
+  assert_failure 1
+  assert_output --partial "missing config"
 }
 
 @test "handlers: resolve palettes through _palette, never a hand-built path" {
@@ -133,37 +142,39 @@ STUB
   # Comment lines may describe the layout; only code lines count.
   run grep -lE '^[^#]*palettes\.d' "$HD"/* "$BATS_TEST_DIRNAME/../config/theme/tmux-palette"
   echo "$output"
-  [ "$status" -eq 1 ]
+  assert_failure 1
 }
 
 @test "tmux-palette: loads the family's colours, and a flip leaves none behind" {
   command -v tmux > /dev/null 2>&1 || skip "tmux not installed"
-  [[ -r "$HOME/.local/share/tmux/plugins/tmux/catppuccin_tmux.conf" ]] || skip "catppuccin/tmux not installed"
+  [[ -r "$TMUX_PLUGIN/catppuccin_tmux.conf" ]] || skip "catppuccin/tmux not installed"
+  mkdir -p "$HOME/.local/share/tmux/plugins"
+  ln -s "$TMUX_PLUGIN" "$HOME/.local/share/tmux/plugins/tmux"
   test_server
   local tp="$BATS_TEST_DIRNAME/../config/theme/tmux-palette"
   DOTFILES_THEME_FAMILY=oasis run "$tp" dark
-  [ "$status" -eq 0 ]
-  [ "$(tmux show -gv @thm_bg)" = "#000000" ]
-  [ "$(tmux show -gv @_win_active_bg)" = "#{@thm_pink}" ]
+  assert_success
+  assert_equal "$(tmux show -gv @thm_bg)" "#000000"
+  assert_equal "$(tmux show -gv @_win_active_bg)" "#{@thm_pink}"
   # catppuccin ships no dark tmux.thm.conf: the plugin's options pass resets
   # every @thm_* and its theme pass fills in upstream Mocha.
   DOTFILES_THEME_FAMILY=catppuccin run "$tp" dark
-  [ "$status" -eq 0 ]
-  [ "$(tmux show -gv @thm_bg)" = "#1e1e2e" ]
-  [ "$(tmux show -gv @_win_active_bg)" = "#{@thm_mauve}" ]
+  assert_success
+  assert_equal "$(tmux show -gv @thm_bg)" "#1e1e2e"
+  assert_equal "$(tmux show -gv @_win_active_bg)" "#{@thm_mauve}"
   # A family that ships no tmux palette at all gets the same upstream colours.
   bare_family
   run "$tp" light
-  [ "$status" -eq 0 ]
-  [ "$(tmux show -gv @thm_bg)" = "#eff1f5" ]
+  assert_success
+  assert_equal "$(tmux show -gv @thm_bg)" "#eff1f5"
 }
 
 @test "tmux-palette: without the catppuccin/tmux plugin it is a skip" {
   # shellcheck disable=SC2030,SC2031
   export HOME="$TMPDIR_TEST/home"
   run "$BATS_TEST_DIRNAME/../config/theme/tmux-palette" dark
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"catppuccin/tmux is not installed"* ]]
+  assert_success
+  assert_output --partial "catppuccin/tmux is not installed"
 }
 
 @test "handlers: an invalid family exits 1" {
@@ -182,13 +193,13 @@ STUB
 @test "composed handlers: a family without palettes writes no theme" {
   bare_family
   run "$HD/gh-dash" dark
-  [ "$status" -eq 0 ]
-  [ "$(cat "$TMPDIR_TEST/dotfiles-theme/gh-dash-config.yml")" = "{}" ]
+  assert_success
+  assert_equal "$(cat "$TMPDIR_TEST/dotfiles-theme/gh-dash-config.yml")" "{}"
   run "$HD/television" dark
-  [ "$status" -eq 0 ]
-  [ -f "$TMPDIR_TEST/dotfiles-theme/television/config.toml" ]
+  assert_success
+  assert_file_exists "$TMPDIR_TEST/dotfiles-theme/television/config.toml"
   run grep -q "^theme = " "$TMPDIR_TEST/dotfiles-theme/television/config.toml"
-  [ "$status" -ne 0 ]
+  assert_failure
 }
 
 @test "handlers: kanagawa resolves every palette" {
@@ -199,7 +210,7 @@ STUB
   export DOTFILES_THEME_FAMILY=kanagawa
   for h in gh-dash television; do
     run "$HD/$h" light
-    [ "$status" -eq 0 ]
+    assert_success
   done
   grep -q "kanagawa-lotus-aa.toml" "$TMPDIR_TEST/dotfiles-theme/television/config.toml"
 }
@@ -212,7 +223,7 @@ STUB
   export DOTFILES_THEME_FAMILY=oasis
   for h in gh-dash television; do
     run "$HD/$h" dark
-    [ "$status" -eq 0 ]
+    assert_success
   done
   grep -q "oasis-abyss-dark.toml" "$TMPDIR_TEST/dotfiles-theme/television/config.toml"
 }
@@ -225,7 +236,7 @@ STUB
   export DOTFILES_THEME_FAMILY=warm-burnout
   for h in gh-dash television; do
     run "$HD/$h" dark
-    [ "$status" -eq 0 ]
+    assert_success
   done
   grep -q "warm-burnout-dark.toml" "$TMPDIR_TEST/dotfiles-theme/television/config.toml"
 }
@@ -235,20 +246,20 @@ STUB
   export HOME="$TMPDIR_TEST/home"
   mkdir -p "$HOME/.config"
   run "$HD/gh-dash" dark
-  [ "$status" -eq 0 ]
-  [ -f "$TMPDIR_TEST/dotfiles-theme/gh-dash-config.yml" ]
+  assert_success
+  assert_file_exists "$TMPDIR_TEST/dotfiles-theme/gh-dash-config.yml"
   # Only the palette: the sections live in the config/gh-dash/config.yml
   # base layer, which gh-dash loads underneath this overlay.
   grep -q "^theme:" "$TMPDIR_TEST/dotfiles-theme/gh-dash-config.yml"
   run grep -q "prSections" "$TMPDIR_TEST/dotfiles-theme/gh-dash-config.yml"
-  [ "$status" -ne 0 ]
-  [ ! -e "$HOME/.config/gh-dash/config.yml" ]
+  assert_failure
+  assert_not_exists "$HOME/.config/gh-dash/config.yml"
   [ -z "$(find "$HOME/.config" -type f 2> /dev/null)" ]
 }
 
 @test "gh-dash handler: rejects invalid mode" {
   run "$HD/gh-dash" purple
-  [ "$status" -eq 2 ]
+  assert_failure 2
 }
 
 @test "television handler: composes config dir in the state dir, not ~/.config" {
@@ -256,30 +267,30 @@ STUB
   export HOME="$TMPDIR_TEST/home"
   mkdir -p "$HOME/.config"
   run "$HD/television" light
-  [ "$status" -eq 0 ]
-  [ -f "$TMPDIR_TEST/dotfiles-theme/television/config.toml" ]
+  assert_success
+  assert_file_exists "$TMPDIR_TEST/dotfiles-theme/television/config.toml"
   grep -q "catppuccin-latte-mauve" "$TMPDIR_TEST/dotfiles-theme/television/config.toml"
-  [ -L "$TMPDIR_TEST/dotfiles-theme/television/cable" ]
-  [ -L "$TMPDIR_TEST/dotfiles-theme/television/themes" ]
-  [ ! -e "$HOME/.config/television/config.toml" ]
+  assert_link_exists "$TMPDIR_TEST/dotfiles-theme/television/cable"
+  assert_link_exists "$TMPDIR_TEST/dotfiles-theme/television/themes"
+  assert_not_exists "$HOME/.config/television/config.toml"
   [ -z "$(find "$HOME/.config" -type f 2> /dev/null)" ]
 }
 
 @test "television handler: a failed config write exits 1 with a message" {
   run "$HD/television" light
-  [ "$status" -eq 0 ]
+  assert_success
   # The links are already in place, so only the config write can fail.
   tvdir="$TMPDIR_TEST/dotfiles-theme/television"
   chmod 555 "$tvdir"
   run "$HD/television" dark
   chmod 755 "$tvdir"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"television handler: cannot write"* ]]
+  assert_failure 1
+  assert_output --partial "television handler: cannot write"
 }
 
 @test "television handler: rejects invalid mode" {
   run "$HD/television" purple
-  [ "$status" -eq 2 ]
+  assert_failure 2
 }
 
 # settings.json with content $1 in the sandboxed CLAUDE_CONFIG_DIR (set in
@@ -295,19 +306,19 @@ claude_fixture()
   command -v jq > /dev/null 2>&1 || skip "jq not installed"
   claude_fixture '{"theme": "auto", "hooks": {"Stop": []}, "model": "x"}' light
   run "$HD/claude" light
-  [ "$status" -eq 0 ]
-  [ "$(jq -r .base "$CLAUDE_CONFIG_DIR/themes/dotfiles.json")" = "light" ]
-  [ "$(jq -r .theme "$CLAUDE_CONFIG_DIR/settings.json")" = "custom:dotfiles" ]
-  [ "$(jq -c '.hooks' "$CLAUDE_CONFIG_DIR/settings.json")" = '{"Stop":[]}' ]
-  [ "$(jq -r .model "$CLAUDE_CONFIG_DIR/settings.json")" = "x" ]
+  assert_success
+  assert_equal "$(jq -r .base "$CLAUDE_CONFIG_DIR/themes/dotfiles.json")" "light"
+  assert_equal "$(jq -r .theme "$CLAUDE_CONFIG_DIR/settings.json")" "custom:dotfiles"
+  assert_equal "$(jq -c '.hooks' "$CLAUDE_CONFIG_DIR/settings.json")" '{"Stop":[]}'
+  assert_equal "$(jq -r .model "$CLAUDE_CONFIG_DIR/settings.json")" "x"
 }
 
 @test "claude handler: takes the base from theme-mode, not its argument" {
   command -v jq > /dev/null 2>&1 || skip "jq not installed"
   claude_fixture '{"theme": "custom:dotfiles"}' dark
   run "$HD/claude" light
-  [ "$status" -eq 0 ]
-  [ "$(jq -r .base "$CLAUDE_CONFIG_DIR/themes/dotfiles.json")" = "dark" ]
+  assert_success
+  assert_equal "$(jq -r .base "$CLAUDE_CONFIG_DIR/themes/dotfiles.json")" "dark"
 }
 
 @test "claude handler: a flip rewrites only the theme file" {
@@ -318,9 +329,9 @@ claude_fixture()
   before="$(ls -i "$CLAUDE_CONFIG_DIR/settings.json")"
   echo light > "$TMPDIR_TEST/dotfiles-theme/mode"
   run "$HD/claude" light
-  [ "$status" -eq 0 ]
-  [ "$(jq -r .base "$CLAUDE_CONFIG_DIR/themes/dotfiles.json")" = "light" ]
-  [ "$(ls -i "$CLAUDE_CONFIG_DIR/settings.json")" = "$before" ]
+  assert_success
+  assert_equal "$(jq -r .base "$CLAUDE_CONFIG_DIR/themes/dotfiles.json")" "light"
+  assert_equal "$(ls -i "$CLAUDE_CONFIG_DIR/settings.json")" "$before"
 }
 
 @test "claude handler: an unchanged mode rewrites nothing" {
@@ -330,15 +341,15 @@ claude_fixture()
   local before
   before="$(ls -i "$CLAUDE_CONFIG_DIR/themes/dotfiles.json")"
   run "$HD/claude" dark
-  [ "$status" -eq 0 ]
-  [ "$(ls -i "$CLAUDE_CONFIG_DIR/themes/dotfiles.json")" = "$before" ]
+  assert_success
+  assert_equal "$(ls -i "$CLAUDE_CONFIG_DIR/themes/dotfiles.json")" "$before"
 }
 
 @test "claude handler: no settings file is a skip and creates nothing" {
   run "$HD/claude" dark
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"skipping"* ]]
-  [ ! -e "$CLAUDE_CONFIG_DIR" ]
+  assert_success
+  assert_output --partial "skipping"
+  assert_not_exists "$CLAUDE_CONFIG_DIR"
 }
 
 @test "claude handler: without jq the theme file is still written" {
@@ -349,10 +360,10 @@ claude_fixture()
     ln -s "$(command -v "$t")" "$TMPDIR_TEST/bin/$t"
   done
   PATH="$TMPDIR_TEST/bin" run "$HD/claude" dark
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"jq not in PATH"* ]]
+  assert_success
+  assert_output --partial "jq not in PATH"
   [[ "$(cat "$CLAUDE_CONFIG_DIR/themes/dotfiles.json")" == *'"base": "dark"'* ]]
-  [ "$(cat "$CLAUDE_CONFIG_DIR/settings.json")" = '{"theme": "auto"}' ]
+  assert_equal "$(cat "$CLAUDE_CONFIG_DIR/settings.json")" '{"theme": "auto"}'
 }
 
 @test "claude handler: a symlinked settings file stays a link" {
@@ -361,23 +372,23 @@ claude_fixture()
   mv "$CLAUDE_CONFIG_DIR/settings.json" "$TMPDIR_TEST/real.json"
   ln -s "$TMPDIR_TEST/real.json" "$CLAUDE_CONFIG_DIR/settings.json"
   run "$HD/claude" dark
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"is a symlink"* ]]
-  [ -L "$CLAUDE_CONFIG_DIR/settings.json" ]
-  [ "$(cat "$TMPDIR_TEST/real.json")" = '{"theme": "auto"}' ]
+  assert_success
+  assert_output --partial "is a symlink"
+  assert_link_exists "$CLAUDE_CONFIG_DIR/settings.json"
+  assert_equal "$(cat "$TMPDIR_TEST/real.json")" '{"theme": "auto"}'
 }
 
 @test "claude handler: unparsable settings exit 1 and stay untouched" {
   command -v jq > /dev/null 2>&1 || skip "jq not installed"
   claude_fixture '{"theme": ' dark
   run "$HD/claude" dark
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"claude handler: cannot parse"* ]]
-  [ "$(cat "$CLAUDE_CONFIG_DIR/settings.json")" = '{"theme": ' ]
+  assert_failure 1
+  assert_output --partial "claude handler: cannot parse"
+  assert_equal "$(cat "$CLAUDE_CONFIG_DIR/settings.json")" '{"theme": '
   [ -z "$(find "$CLAUDE_CONFIG_DIR" -name 'settings.json.*')" ]
 }
 
 @test "claude handler: rejects invalid mode" {
   run "$HD/claude" purple
-  [ "$status" -eq 2 ]
+  assert_failure 2
 }

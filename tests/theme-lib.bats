@@ -1,30 +1,30 @@
 #!/usr/bin/env bats
 # shellcheck shell=bash disable=SC1090
 
+# bats file_tags=theme
+
 setup()
 {
-  TMPDIR_TEST="$(mktemp -d)"
+  load 'test_helper/common'
+  common_setup
+  TMPDIR_TEST="$BATS_TEST_TMPDIR/work"
+  mkdir -p "$TMPDIR_TEST"
   export THEME_LIB="$BATS_TEST_DIRNAME/../config/theme/_lib.sh"
   # The saved family choice lives here; never read the developer's own.
   export XDG_STATE_HOME="$TMPDIR_TEST/state"
 }
 
-teardown()
-{
-  rm -rf "$TMPDIR_TEST"
-}
-
 @test "_atomic_write: writes content to file" {
   source "$THEME_LIB"
   _atomic_write "$TMPDIR_TEST/out" "hello"
-  [ "$(cat "$TMPDIR_TEST/out")" = "hello" ]
+  assert_equal "$(cat "$TMPDIR_TEST/out")" "hello"
 }
 
 @test "_atomic_write: replaces existing content atomically" {
   source "$THEME_LIB"
   echo "old" > "$TMPDIR_TEST/out"
   _atomic_write "$TMPDIR_TEST/out" "new"
-  [ "$(cat "$TMPDIR_TEST/out")" = "new" ]
+  assert_equal "$(cat "$TMPDIR_TEST/out")" "new"
 }
 
 @test "_atomic_write: leaves no temp file on success" {
@@ -38,8 +38,8 @@ teardown()
   source "$THEME_LIB"
   echo data > "$TMPDIR_TEST/src"
   _idempotent_ln_sf "$TMPDIR_TEST/src" "$TMPDIR_TEST/dst"
-  [ -L "$TMPDIR_TEST/dst" ]
-  [ "$(readlink "$TMPDIR_TEST/dst")" = "$TMPDIR_TEST/src" ]
+  assert_link_exists "$TMPDIR_TEST/dst"
+  assert_equal "$(readlink "$TMPDIR_TEST/dst")" "$TMPDIR_TEST/src"
 }
 
 @test "_idempotent_ln_sf: leaves correct symlink alone (no mtime churn)" {
@@ -50,7 +50,7 @@ teardown()
   sleep 1
   _idempotent_ln_sf "$TMPDIR_TEST/src" "$TMPDIR_TEST/dst"
   after=$(stat -c %Y "$TMPDIR_TEST/dst" 2> /dev/null || stat -f %m "$TMPDIR_TEST/dst")
-  [ "$before" = "$after" ]
+  assert_equal "$before" "$after"
 }
 
 @test "_idempotent_ln_sf: refuses to overwrite a regular file (N-021 guard)" {
@@ -58,8 +58,8 @@ teardown()
   echo data > "$TMPDIR_TEST/src"
   echo "user-content" > "$TMPDIR_TEST/dst"
   _idempotent_ln_sf "$TMPDIR_TEST/src" "$TMPDIR_TEST/dst"
-  [ ! -L "$TMPDIR_TEST/dst" ]
-  [ "$(cat "$TMPDIR_TEST/dst")" = "user-content" ]
+  assert_link_not_exists "$TMPDIR_TEST/dst"
+  assert_equal "$(cat "$TMPDIR_TEST/dst")" "user-content"
 }
 
 @test "_idempotent_ln_sf: retargets a link to a directory instead of writing inside it" {
@@ -67,7 +67,7 @@ teardown()
   mkdir -p "$TMPDIR_TEST/a" "$TMPDIR_TEST/b"
   ln -s "$TMPDIR_TEST/a" "$TMPDIR_TEST/dst"
   _idempotent_ln_sf "$TMPDIR_TEST/b" "$TMPDIR_TEST/dst"
-  [ "$(readlink "$TMPDIR_TEST/dst")" = "$TMPDIR_TEST/b" ]
+  assert_equal "$(readlink "$TMPDIR_TEST/dst")" "$TMPDIR_TEST/b"
   [ -z "$(ls -A "$TMPDIR_TEST/a")" ]
 }
 
@@ -75,8 +75,8 @@ teardown()
   source "$THEME_LIB"
   echo data > "$TMPDIR_TEST/src"
   run _idempotent_ln_sf "$TMPDIR_TEST/src" "$TMPDIR_TEST/missing-dir/dst"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"theme: failed to link"* ]]
+  assert_failure 1
+  assert_output --partial "theme: failed to link"
 }
 
 @test "_idempotent_ln_sf: repairs broken symlink" {
@@ -84,14 +84,14 @@ teardown()
   ln -s "$TMPDIR_TEST/missing" "$TMPDIR_TEST/dst"
   echo data > "$TMPDIR_TEST/src"
   _idempotent_ln_sf "$TMPDIR_TEST/src" "$TMPDIR_TEST/dst"
-  [ "$(readlink "$TMPDIR_TEST/dst")" = "$TMPDIR_TEST/src" ]
+  assert_equal "$(readlink "$TMPDIR_TEST/dst")" "$TMPDIR_TEST/src"
 }
 
 @test "_acquire_lock: succeeds when no PID file exists" {
   source "$THEME_LIB"
   run _acquire_lock "$TMPDIR_TEST/lock.pid"
-  [ "$status" -eq 0 ]
-  [ -f "$TMPDIR_TEST/lock.pid" ]
+  assert_success
+  assert_file_exists "$TMPDIR_TEST/lock.pid"
 }
 
 @test "_acquire_lock: a holder keeps the lock until it dies, even by SIGKILL" {
@@ -105,15 +105,15 @@ teardown()
     [[ -s "$lock" ]] && break
     sleep 0.1
   done
-  [ -s "$lock" ]
+  assert_file_not_empty "$lock"
   run bash -c '. "$1"; _acquire_lock "$2"' _ "$THEME_LIB" "$lock"
-  [ "$status" -eq 1 ]
+  assert_failure 1
   # A refused acquirer leaves the holder's record alone.
-  [ "$(cat "$lock")" = "$$" ]
+  assert_equal "$(cat "$lock")" "$$"
   kill -KILL "$holder"
   wait "$holder" 2> /dev/null || true
   run bash -c '. "$1"; _acquire_lock "$2"' _ "$THEME_LIB" "$lock"
-  [ "$status" -eq 0 ]
+  assert_success
 }
 
 @test "_acquire_lock: reclaims stale PID file" {
@@ -121,8 +121,8 @@ teardown()
   # PID 99999 is overwhelmingly likely to be dead
   echo 99999 > "$TMPDIR_TEST/lock.pid"
   run _acquire_lock "$TMPDIR_TEST/lock.pid"
-  [ "$status" -eq 0 ]
-  [ "$(cat "$TMPDIR_TEST/lock.pid")" = "$$" ]
+  assert_success
+  assert_equal "$(cat "$TMPDIR_TEST/lock.pid")" "$$"
 }
 
 # Regression: the pidfile lock serialised its stale-break under a second
@@ -140,7 +140,7 @@ teardown()
   echo "$dead" > "$lock.tmp.debris"
   ln "$lock.tmp.debris" "$lock.break"
   run _acquire_lock "$lock"
-  [ "$status" -eq 0 ]
+  assert_success
 }
 
 # A winner keeps the lock until every racer has reported, so a racer that
@@ -172,7 +172,7 @@ teardown()
 @test "_log: appends ISO8601-prefixed line" {
   source "$THEME_LIB"
   XDG_STATE_HOME="$TMPDIR_TEST" _log "INFO actor flipped to dark"
-  [ -f "$TMPDIR_TEST/dotfiles-theme/log" ]
+  assert_file_exists "$TMPDIR_TEST/dotfiles-theme/log"
   grep -q 'INFO actor flipped to dark' "$TMPDIR_TEST/dotfiles-theme/log"
   grep -qE '^[0-9]{4}-[0-9]{2}-[0-9]{2}T' "$TMPDIR_TEST/dotfiles-theme/log"
 }
@@ -202,8 +202,8 @@ make_family_tree()
   make_family_tree
   unset DOTFILES_THEME_FAMILY
   run _theme_family
-  [ "$status" -eq 0 ]
-  [ "$output" = "fam" ]
+  assert_success
+  assert_output "fam"
 }
 
 @test "_theme_family: env override wins over the file" {
@@ -211,8 +211,8 @@ make_family_tree()
   make_family_tree
   mkdir -p "$DOTFILES/config/theme/palettes.d/other"
   DOTFILES_THEME_FAMILY=other run _theme_family
-  [ "$status" -eq 0 ]
-  [ "$output" = "other" ]
+  assert_success
+  assert_output "other"
 }
 
 @test "_theme_family: rejects traversal, empty and unknown families" {
@@ -222,12 +222,12 @@ make_family_tree()
   # empty case is exercised through the file below instead.
   for bad in '../fam' 'nope' 'Fam' 'fam/dark' '-x'; do
     DOTFILES_THEME_FAMILY="$bad" run _theme_family
-    [ "$status" -eq 1 ]
+    assert_failure 1
   done
   echo '' > "$DOTFILES/config/theme/family"
   unset DOTFILES_THEME_FAMILY
   run _theme_family
-  [ "$status" -eq 1 ]
+  assert_failure 1
 }
 
 save_choice()
@@ -245,8 +245,8 @@ save_choice()
   mkdir -p "$DOTFILES/config/theme/palettes.d/other"
   save_choice other
   run _theme_family
-  [ "$status" -eq 0 ]
-  [ "$output" = "other" ]
+  assert_success
+  assert_output "other"
 }
 
 @test "_theme_family: env override wins over a saved choice" {
@@ -255,8 +255,8 @@ save_choice()
   mkdir -p "$DOTFILES/config/theme/palettes.d/other"
   save_choice other
   DOTFILES_THEME_FAMILY=fam run _theme_family
-  [ "$status" -eq 0 ]
-  [ "$output" = "fam" ]
+  assert_success
+  assert_output "fam"
 }
 
 @test "_theme_family: an empty or invalid saved choice falls back to the tracked file" {
@@ -266,8 +266,8 @@ save_choice()
   for bad in '' '  ' 'nope' '../fam' '-'; do
     save_choice "$bad"
     run _theme_family
-    [ "$status" -eq 0 ]
-    [ "$output" = "fam" ]
+    assert_success
+    assert_output "fam"
   done
 }
 
@@ -278,27 +278,27 @@ save_choice()
   mkdir -p "$DOTFILES/config/theme/palettes.d/other"
   save_choice '  other  '
   run _theme_family
-  [ "$status" -eq 0 ]
-  [ "$output" = "other" ]
+  assert_success
+  assert_output "other"
 }
 
 @test "_theme_choice_file: names the file under XDG_STATE_HOME" {
   source "$THEME_LIB"
   run _theme_choice_file
-  [ "$status" -eq 0 ]
+  assert_success
   # shellcheck disable=SC2030,SC2031
-  [ "$output" = "$XDG_STATE_HOME/dotfiles-theme/choice" ]
+  assert_output "$XDG_STATE_HOME/dotfiles-theme/choice"
 }
 
 @test "_theme_valid_family: accepts a family dir and rejects the rest" {
   source "$THEME_LIB"
   make_family_tree
   run _theme_valid_family fam
-  [ "$status" -eq 0 ]
-  [ -z "$output" ]
+  assert_success
+  refute_output
   for bad in '' '../fam' 'nope' 'Fam' '-x'; do
     run _theme_valid_family "$bad"
-    [ "$status" -eq 1 ]
+    assert_failure 1
   done
 }
 
@@ -306,9 +306,9 @@ save_choice()
   source "$THEME_LIB"
   make_family_tree
   run _palette dark app.conf
-  [ "$status" -eq 0 ]
-  [ "$output" = "$DOTFILES/config/theme/palettes.d/fam/dark/app.conf" ]
+  assert_success
+  assert_output "$DOTFILES/config/theme/palettes.d/fam/dark/app.conf"
   run _palette light app.conf
-  [ "$status" -eq 1 ]
-  [ -z "$output" ]
+  assert_failure 1
+  refute_output
 }
