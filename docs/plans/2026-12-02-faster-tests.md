@@ -31,8 +31,9 @@ as a stack of pull requests that each stay under CodeRabbit's 100-file limit.
 ## Scope & constraints
 
 Touches `tests/**`, `scripts/bats-run.sh`, a new `scripts/bats-affected.sh`, `test-all.sh`,
-`.pre-commit-config.yaml`, `.mise/config.toml`, `.mise/mise.lock`, `.github/workflows/tests.yml`, `.github/workflows/linters.yml`, the docs, rules and skills in task 12, and
-`local/bin/README.md`. Removes `local/bin/git-dirty-sh`, `local/bin/git-dirty-sh.md` and `tests/git-dirty.bats`.
+`.pre-commit-config.yaml`, `.mise/config.toml`, `.github/workflows/tests.yml`, `.github/workflows/linters.yml`,
+the docs, rules and skills in task 12, `local/bin/README.md` and `.claude/skills/new-script/SKILL.md`. Removes
+`local/bin/git-dirty-sh`, `local/bin/git-dirty-sh.md` and `tests/git-dirty.bats`.
 
 Must not change:
 
@@ -102,9 +103,12 @@ Conventions that bind every task:
       output.
 - **`setup_suite.bash`.** Verified in a scratch suite: a variable it exports and a variable it unsets both reach
   every test process. `exec </dev/null` inside a test makes `run` see no TTY, even under a pseudo-terminal.
-- **mise.** Tools resolve through shims, including `git`. mise finds its data, config, state and cache through
-  `MISE_DATA_DIR`, `MISE_CONFIG_DIR`, `MISE_STATE_DIR` and `MISE_CACHE_DIR`, falling back to the `XDG_*`
-  directories. Moving `HOME` without exporting those breaks shim resolution and the trust records.
+- **mise.** mise finds its data, config, state and cache through `MISE_DATA_DIR`, `MISE_CONFIG_DIR`,
+  `MISE_STATE_DIR` and `MISE_CACHE_DIR`, falling back to the `XDG_*` directories. The pinned tools are on `PATH`
+  through activation, so a moved `HOME` does not stop them running. Measured during task 4: exporting the real
+  directories made mise trust and load the repo and global config inside tests that call it, which cost about
+  7–9 s on three files (`theme-family-resolvers`, `x-compare-versions`, `x-load-configs`) and let the machine's
+  config leak into tests. The suite exports none of them.
 - **prek at `pre-push`.** `files:` plus `pass_filenames: true` hands the hook the files the pushed commits change.
   prek splits the list only at the OS argument limit.
 - **Stacked PRs.**
@@ -173,8 +177,8 @@ Merging is yours. GitHub retargets each upper PR to `main` once the PR below it 
         - `local/bin/README.md:9`: drop the `git-dirty (based on git-extra-tools)` line;
         - `.claude/skills/new-script/SKILL.md:67`: make the naming example `git-fsck-dirs`.
     - Local leftovers, in the main checkout, where generated files live (untracked, so not part of any commit):
-      run `scripts/install-completions.sh` there, then delete any remaining `git-dirty-sh` completion, markdown
-      or man page.
+      after PR 1 merges, run `scripts/install-completions.sh` there, then delete any remaining `git-dirty-sh`
+      completion, markdown or man page. Until then `main` still carries the script, so they are current there.
     - Verify:
         - `git grep -n 'git-dirty-sh'` matches only the historical `docs/audit/findings/resolved.jsonl`;
         - `git grep -n 'tests/git-dirty'` matches nothing;
@@ -186,9 +190,9 @@ Merging is yours. GitHub retargets each upper PR to `main` once the PR below it 
 3. **Pin the suite's tools, and let stacked PRs run CI.**
     - Files:
         - `.mise/config.toml`: add `"npm:bats-assert" = "2.2.4"`, `"npm:bats-support" = "0.3.0"`,
-          `"http:bats-file"` (version 0.4.0, the source-archive URL template) and `rush = "0.11.1"` to the "What
-          the bats suite needs" block;
-        - `.mise/mise.lock`: updated by `mise install`;
+          `"http:bats-file"` (version 0.4.0, the source-archive URL template and its `checksum`) and
+          `rush = "0.11.1"`, in a repo-only block after "What the bats suite needs". `.mise/mise.lock` is
+          gitignored (`.gitignore:177`), so the checksum lives in the config entry;
         - `.github/workflows/tests.yml`: add `npm:bats-assert npm:bats-support http:bats-file rush` to
           `install_args`, with a comment line for each. Drop `branches: [main]` from `pull_request`, so every
           stacked PR runs the suite against its own base. `push: branches: [main]` stays;
@@ -198,7 +202,8 @@ Merging is yours. GitHub retargets each upper PR to `main` once the PR below it 
         - inside the worktree, `mise where` for each helper prints a directory under which the library's
           `load.bash` exists;
         - `rush --version` prints 0.11.1;
-        - `.mise/mise.lock` records all four new tools, the `http:` one with a checksum;
+        - `mise exec -- v8r .mise/config.toml` passes, and a scratch config with a wrong bats-file checksum makes
+          `mise install` fail;
         - `actionlint` on both workflows, `zizmor`, and `mise run lint` are clean.
     - Commit: `chore(tooling): pin bats helpers and rush, run CI on stacked PRs`.
 
@@ -210,8 +215,8 @@ Merging is yours. GitHub retargets each upper PR to `main` once the PR below it 
           existing `BATS_LIB_PATH`. The links are needed because mise names an install directory after its
           version, while `bats_load_library` looks a library up by name. If a library's `load.bash` is missing,
           it aborts with `bats helpers not installed: run mise install`.
-        - Exports `MISE_DATA_DIR`, `MISE_CONFIG_DIR`, `MISE_STATE_DIR`, `MISE_CACHE_DIR` and `UV_CACHE_DIR`,
-          resolved from the caller's environment (on macOS the cache default is `~/Library/Caches/mise`).
+        - Exports `UV_CACHE_DIR` from `uv cache dir`, so uv does not download into each test's empty cache. No
+          `MISE_*_DIR` (see "mise" above). A migrated file that needs a working mise exports them itself.
         - Unsets `GIT_DIR`, `GIT_INDEX_FILE`, `GIT_WORK_TREE`, `GIT_OBJECT_DIRECTORY`, `GIT_COMMON_DIR` and
           `GIT_PREFIX`.
     - `common_setup` runs per test, called first from each file's `setup()`:
@@ -227,8 +232,8 @@ Merging is yours. GitHub retargets each upper PR to `main` once the PR below it 
     - Verify:
         - `tests/test-helper.bats` asserts each guarantee: `HOME` is under `BATS_TEST_TMPDIR`; `[ -t 0 ]` is
           false; the working directory and `DOTFILES` are the repo root; `assert_stderr`, `assert_success` and
-          `assert_file_exists` are defined; `shfmt --version` (a shim-resolved pinned tool) still runs with the
-          moved `HOME`;
+          `assert_file_exists` are defined; `shfmt --version` (a pinned tool) still runs with the moved `HOME`;
+          `UV_CACHE_DIR` points outside the test's temp dir;
         - `GIT_INDEX_FILE=/nonexistent bats tests/test-helper.bats` passes. Its `GIT_INDEX_FILE` check is
           meaningful only when started this way;
         - `script -qec 'bats tests/test-helper.bats' /dev/null` passes;
@@ -373,17 +378,28 @@ Merging is yours. GitHub retargets each upper PR to `main` once the PR below it 
 
 ### Baseline
 
-Measured on this Linux machine, in the worktree, on 2026-12-02. The environment was as found, with the stale
-`git` shim (task 0) still in place.
+Measured on this Linux machine, in the worktree, on 2026-12-02, with `scripts/bats-run.sh --timing tests/` on the
+unchanged suite.
 
-- The first run, including `git-dirty.bats`: 347 tests passed and none failed in 600 s, when the sandbox limit
-  stopped it. `git-dirty.bats` took about 39 s per test.
-- The second run, without `git-dirty.bats` (1425 tests): 376 passed and none failed in the first ~12 minutes, at
-  7–10 s per test for the git-heavy files (`check-host-leak`, `git-update-dirs`). It is still running, and its
-  final figures go here.
-- A `git` call costs 1191 ms through the shim and 1 ms through `/usr/bin/git`.
+Before task 0, with the stale `git` shim in place, a `git` call cost 1191 ms (against 4 ms after). A run stopped
+after 600 s had passed 347 tests. `git-dirty.bats` took about 39 s per test, and `git-update-dirs.bats` about
+20 s.
 
-After task 0, the baseline is measured again, so the PRs compare against a machine without the shim.
+After task 0 (the baseline the PRs compare against):
+
+- 1452 tests, 1452 passed, none failed.
+- 246 s wall time, run serially. The per-test times add up to 192 s, so about 54 s goes to bats' own work per
+  file and per test outside the timed test bodies.
+- The slowest files:
+
+  | File                                | Time   |
+  |-------------------------------------|--------|
+  | `tests/pre-bash-route.bats`         | 27.8 s |
+  | `tests/theme-family-resolvers.bats` | 17.8 s |
+  | `tests/theme-actor.bats`            | 12.9 s |
+  | `tests/pre-ctx-write-guard.bats`    | 10.2 s |
+  | `tests/git-dirty.bats`              | 10.0 s |
+  | `tests/x-ssh-audit.bats`            | 7.1 s  |
 
 ### file_tags taxonomy
 
@@ -474,14 +490,17 @@ test's `run` carries the flag, and leaves any other for a hand decision.
       committer. They reach only `grep -F -e` and `[[ -f ]]`: no `eval`, no unquoted expansion.
     - Supply chain:
         - bats-assert and bats-support (npm), bats-file (an `https://` GitHub source archive) and rush (aqua)
-          are pinned exactly, and `.mise/mise.lock` records them, including the archive's checksum;
+          are pinned exactly. The archive's `sha256` checksum is in the committed config entry, since
+          `.mise/mise.lock` is not committed;
         - the `npm:` backend is the route `.claude/rules/no-npm.md` sanctions;
         - `npm:bats-file` must never be added: on npm that name is a security placeholder for a removed
           malicious package.
     - The git-environment scrub runs inside the test runner. It skips no hook; the pre-push entry does the same
       scrub today.
-    - Widening the workflows' `pull_request` triggers grants nothing new: both workflows keep
-      `permissions: contents: read`, and fork PRs still get a read-only token.
+    - Widening the workflows' `pull_request` triggers grants nothing new. `tests.yml` keeps `contents: read`.
+      `linters.yml`'s PR Lint job holds `issues`, `pull-requests` and `statuses: write`, which a same-repo PR
+      into `main` already gets. A stacked PR is a same-repo PR too, and a fork PR still gets a read-only token
+      whatever its base.
 - **errors / leaks**
     - A failing `setup_suite` makes bats exit non-zero, and `bats-run.sh` already reports "no TAP report
       written". Task 4 tests that path.
@@ -490,14 +509,13 @@ test's `run` carries the flag, and leaves any other for a hand decision.
     - Background processes (the theme-watcher daemon, tmux servers) keep their kill teardowns: under `--jobs`,
       a process holding a bats descriptor stalls the run, the gotcha `theme-actor.bats:271` already records.
     - Without rush, the run is serial.
-- **migrations**: not applicable. No schema or stored data changes; the lockfile update is reverted with its
-  commit.
+- **migrations**: not applicable. No schema or stored data changes.
 - **concurrency**
     - `--jobs` adds concurrent tests. Shared state found:
         - `x-path.bats`'s fixed `$BATS_TMPDIR/dir`: fixed in task 8;
         - tmux servers: each test has its own `TMUX_TMPDIR`;
         - the uv cache: uv locks its cache;
-        - the mise directories: read-only use;
+        - the mise directories: not shared, each test's `HOME` gives mise its own;
         - the repo working tree: task 12 proves it stays untouched.
     - The timing-sensitive files (`theme-actor` with its 5 s budget, `theme-watcher`, `x-until-success`,
       `x-multi-ping`) are what the five-run flake hunt targets. They get serialized within the file or fixed;
@@ -567,8 +585,9 @@ Abort and ask, rather than work around, if any of these happens:
   not before it. `scripts/bats-run.sh` still runs everything locally on demand.
 - **Changes to `.mise/config.toml` do not trigger tests at push**, since it is outside the hook's `files:`
   filter (unchanged). CI covers a bats or helper bump.
-- **The toolchain directories are shared, not isolated.** The mise and uv directories keep pointing at the real
-  ones. Moving them breaks shim resolution and makes uv download dependencies inside tests.
+- **The uv cache is shared, not isolated.** Moving it makes uv download dependencies inside tests. mise is
+  isolated instead: inside a test it sees the moved `HOME`, so a shim for a tool that is not activated fails
+  there, and a test that needs a working mise has to export the `MISE_*_DIR` variables itself.
 - **prek splits the filename list at the OS argument limit**, which would run the selection more than once. A
   push would need roughly 25,000 changed files to reach it.
 - **The diff is large:** about 2,000 assertion lines across 116 files, split across PRs 2 and 3 and one commit
