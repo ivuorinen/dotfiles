@@ -23,8 +23,8 @@ setup()
 write_decision()
 {
   local out
-  out=$(jq -cn --arg fp "$1" --arg c "$2" '{tool_name: "Write", tool_input: {file_path: $fp, content: $c}}' \
-    | bash "$HOOK")
+  out=$(bash "$HOOK" <<< "$(jq -cn --arg fp "$1" --arg c "$2" \
+    '{tool_name: "Write", tool_input: {file_path: $fp, content: $c}}')")
   if [ -z "$out" ]; then
     printf 'allow'
     return 0
@@ -60,9 +60,9 @@ write_decision()
 
 @test "pre-rules-lint: an Edit is checked against the resulting file" {
   printf '# X\n\nAlways run the tests.\n' > "$RULES/y.md"
-  run bash -c 'jq -cn --arg fp "$1" "{tool_name: \"Edit\", tool_input: {file_path: \$fp, old_string: \"Always\", new_string: \"Try to\"}}" | bash "$2"' _ "$RULES/y.md" "$HOOK"
+  run bash -c 'bash "$2" <<< "$(jq -cn --arg fp "$1" "{tool_name: \"Edit\", tool_input: {file_path: \$fp, old_string: \"Always\", new_string: \"Try to\"}}")"' _ "$RULES/y.md" "$HOOK"
   [ "$(printf '%s' "$output" | jq -r '.hookSpecificOutput.permissionDecision')" = "deny" ]
-  run bash -c 'jq -cn --arg fp "$1" "{tool_name: \"Edit\", tool_input: {file_path: \$fp, old_string: \"tests\", new_string: \"suite\"}}" | bash "$2"' _ "$RULES/y.md" "$HOOK"
+  run bash -c 'bash "$2" <<< "$(jq -cn --arg fp "$1" "{tool_name: \"Edit\", tool_input: {file_path: \$fp, old_string: \"tests\", new_string: \"suite\"}}")"' _ "$RULES/y.md" "$HOOK"
   [ -z "$output" ]
 }
 

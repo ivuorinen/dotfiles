@@ -28,21 +28,21 @@ setup()
 # ctx_execute shape: the code and an optional file it receives in $CTX_FILE.
 code()
 {
-  jq -cn --arg c "$1" --arg f "${2:-}" \
-    '{tool_input: {code: $c, file: $f}}' | bash "$HOOK"
+  bash "$HOOK" <<< "$(jq -cn --arg c "$1" --arg f "${2:-}" \
+    '{tool_input: {code: $c, file: $f}}')"
 }
 
 # ctx_batch shape: a list of command strings. The guard judges every command,
 # so a denied command hidden at index 3 is still seen.
 batch()
 {
-  jq -cn --args '{tool_input: {commands: $ARGS.positional}}' "$@" | bash "$HOOK"
+  bash "$HOOK" <<< "$(jq -cn --args '{tool_input: {commands: $ARGS.positional}}' "$@")"
 }
 
 # ctx_index shape: a path to read.
 index()
 {
-  jq -cn --arg p "$1" '{tool_input: {path: $p}}' | bash "$HOOK"
+  bash "$HOOK" <<< "$(jq -cn --arg p "$1" '{tool_input: {path: $p}}')"
 }
 
 @test "pre-ctx-write-guard: no-ops under Copilot CLI" {
@@ -158,7 +158,7 @@ index()
 # ctx_batch sends plain strings. Any other shape fails closed rather than
 # going through unjudged.
 @test "pre-ctx-write-guard: a batch command that is not a string fails closed" {
-  run -2 bash -c 'jq -cn "{tool_input: {commands: [{command: \"rm tools/dotbot/x\"}]}}" | bash "$1"' _ "$HOOK"
+  run -2 bash -c 'bash "$1" <<< "$(jq -cn "{tool_input: {commands: [{command: \"rm tools/dotbot/x\"}]}}")"' _ "$HOOK"
   [[ "$output" == *"fails closed"* ]]
 }
 
@@ -210,20 +210,20 @@ os.system("git add -A")'
 
 @test "pre-ctx-write-guard: an empty or absent payload is allowed" {
   run -0 code ''
-  run -0 bash -c 'printf "{}" | bash "$1"' _ "$HOOK"
+  run -0 bash -c 'bash "$1" <<< "{}"' _ "$HOOK"
 }
 
 # ctx_execute shape with an explicit language, as the real tool sends it.
 lang()
 {
-  jq -cn --arg l "$1" --arg c "$2" '{tool_input: {language: $l, code: $c}}' | bash "$HOOK"
+  bash "$HOOK" <<< "$(jq -cn --arg l "$1" --arg c "$2" '{tool_input: {language: $l, code: $c}}')"
 }
 
 # `|| exit 0` on a jq failure switched every check off (agent-loopholes-468c93a6).
 @test "pre-ctx-write-guard: malformed input and a missing jq fail closed" {
-  run -2 bash -c 'printf "{\"tool_input\":{\"code\":\"git add -A\",}" | bash "$1"' _ "$HOOK"
+  run -2 bash -c 'bash "$1" <<< "{\"tool_input\":{\"code\":\"git add -A\",}"' _ "$HOOK"
   [[ "$output" == *"fails closed"* ]]
-  run -2 /bin/bash -c 'printf "{\"tool_input\":{\"code\":\"git add -A\"}}" | PATH=/nonexistent /bin/bash "$1"' _ "$HOOK"
+  run -2 /bin/bash -c 'PATH=/nonexistent /bin/bash "$1" <<< "{\"tool_input\":{\"code\":\"git add -A\"}}"' _ "$HOOK"
   [[ "$output" == *"jq is not on PATH"* ]]
 }
 
@@ -393,7 +393,7 @@ subprocess.run(["git", "status"])'
   if PATH="$bin:/usr/bin:/bin" command -v shfmt > /dev/null; then
     skip "shfmt is installed in a system directory"
   fi
-  run -2 /bin/bash -c 'printf "{\"tool_input\":{\"code\":\"git add -A\"}}" | PATH="$2:/usr/bin:/bin" /bin/bash "$1"' _ "$HOOK" "$bin"
+  run -2 /bin/bash -c 'PATH="$2:/usr/bin:/bin" /bin/bash "$1" <<< "{\"tool_input\":{\"code\":\"git add -A\"}}"' _ "$HOOK" "$bin"
   [[ "$output" == *"shfmt is not on PATH"* ]]
 }
 
