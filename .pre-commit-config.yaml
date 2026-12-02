@@ -220,41 +220,26 @@ repos:
         files: ^(scripts/.*\.sh|local/bin/[^/]+)$
         exclude: \.(py|pl|php|md)$
       - id: bats
-        name: Bats test suite
-        # ~5min for 1280 tests. It runs on push, not per commit: paying that
-        # on every commit made splitting work into small commits cost five
-        # minutes each, and CI (.github/workflows/tests.yml) runs it again on
-        # every PR. At pre-push the files filter below sees every file the
-        # pushed commits change, so a push of docs-only or workflow-only
-        # commits skips it. The whole suite runs rather than the test file
-        # matching the edited script: removing the python-libs step from
-        # local/bin/dfm-install broke tests/dfm.bats, a pairing no filename
-        # mapping would have found.
+        name: Bats tests the push affects
+        # Runs on push, not per commit, with the files the pushed commits
+        # change (the files filter below), so a docs-only push skips it.
+        # scripts/bats-affected.sh turns those paths into the test files they
+        # can break; its header lists the rules. CI
+        # (.github/workflows/tests.yml) runs the whole suite on every PR, for
+        # a pairing no name reveals. See .claude/rules/run-tests-before-push.md.
         #
-        # Most of the cost is spread flat across 91 files (slowest is
-        # git-dirty at 25s), not one hot spot, so there is nothing left to
-        # fix by tuning a single test. `bats --jobs` would cut it to roughly
-        # a minute on this 10-core machine, but it needs GNU parallel and
-        # /opt/homebrew/bin/parallel is moreutils' incompatible namesake,
-        # pinned as brew:moreutils in config/mise/conf.d/brew/mise.macos.toml.
-        # Resolving that collision is a deliberate decision, not a drive-by.
-        # See .claude/rules/run-tests-before-push.md.
-        #
-        # env -u: git exports GIT_INDEX_FILE and friends to its hooks whenever
-        # the commit builds a temporary index — `git commit <path>` and
-        # `git-hunk commit` both do. A fixture repo that inherits them writes
-        # into the pending commit's index instead of its own, which fails the
-        # test ("invalid object … Error building trees") and can corrupt the
-        # commit itself. The suite's setup() functions unset these too; this is
-        # the boundary that holds for a test file that forgets.
+        # require_serial: prek hands the paths to one process at a time, not to
+        # parallel batches that would each start their own parallel bats run.
+        # tests/setup_suite.bash clears the GIT_* variables git exports to its
+        # hooks, which a fixture repo would otherwise write through.
         #
         # scripts/bats-run.sh runs `bats --print-output-on-failure` and ends
         # with one block listing every failing test as file:line, so a
-        # `not ok` is not lost among ~1000 lines of hook output.
-        entry: mise exec -- env -u GIT_INDEX_FILE -u GIT_DIR -u GIT_WORK_TREE -u GIT_OBJECT_DIRECTORY
-          -u GIT_COMMON_DIR -u GIT_PREFIX scripts/bats-run.sh tests/
+        # `not ok` is not lost in the hook output.
+        entry: mise exec -- scripts/bats-affected.sh
         language: system
-        pass_filenames: false
+        pass_filenames: true
+        require_serial: true
         stages: [pre-push]
         # .claude/hooks/ and vendored-files.md are here so an edit to either
         # protected-path list runs tests/protected-paths-parity.bats.
