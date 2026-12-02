@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # @description Run the bats suite and finish with a summary of every failing test
 #USAGE about "Run bats, then list each failing test as file:line with its failed assertion"
-#USAGE arg "[bats-arg]..." help="Arguments passed to bats (default: the repo's tests/ directory)"
+#USAGE arg "[bats-arg]..." help="Arguments passed to bats. Adds the repo's tests/ when none names a test path, and --jobs through rush when rush is on PATH and no -j/--jobs is given"
 #
 # A 1000-test run prints ~1000 lines, and a `not ok` can sit anywhere in
 # them: in the pre-commit hook's output, in a CI log, in a terminal
@@ -26,7 +26,44 @@ root=$(cd -- "$(dirname -- "$0")/.." && pwd)
 report_dir=$(mktemp -d)
 trap 'rm -rf -- "$report_dir"' EXIT
 
-[[ $# -gt 0 ]] || set -- "$root/tests/"
+# Flags alone (`bats-run.sh --filter-tags theme`) still mean the suite. An
+# argument names a test path when it exists or ends in .bats: the suffix keeps
+# a missing file a path, so bats reports it instead of the whole suite
+# running. A flag value that is also a path counts as one; tag names are not.
+# ${1+"$@"}: bash before 4.4 calls an empty "$@" unbound under set -u.
+has_path=0
+jobs_given=0
+for arg in ${1+"$@"}; do
+  [[ -e "$arg" || "$arg" == *.bats ]] && has_path=1
+  case "$arg" in
+    -j | -j[0-9]* | --jobs | --jobs=*) jobs_given=1 ;;
+  esac
+done
+((has_path)) || set -- ${1+"$@"} "$root/tests/"
+
+# bats --jobs runs files and tests through GNU parallel or rush. rush is
+# pinned in .mise/config.toml; macOS's /opt/homebrew/bin/parallel is
+# moreutils' namesake, not GNU parallel, so bats gets rush unless the caller
+# named an engine. Without rush the run stays serial.
+rush_bin=""
+if [[ -z "${BATS_PARALLEL_BINARY_NAME-}" ]] && rush_bin=$(command -v rush); then
+  # A mise shim (a symlink to mise) rebuilds PATH from mise's own record and
+  # drops the libexec dir bats puts first, so the jobs it starts cannot find
+  # bats-exec-file. Hand bats the binary behind the shim.
+  if [[ -L "$rush_bin" && "$(basename -- "$(readlink -- "$rush_bin")")" == mise ]]; then
+    rush_bin=$(mise which rush 2> /dev/null) || rush_bin=""
+  fi
+  [[ -n "$rush_bin" ]] && export BATS_PARALLEL_BINARY_NAME="$rush_bin"
+fi
+if ((jobs_given)); then
+  echo "bats-run: --jobs as given, through ${BATS_PARALLEL_BINARY_NAME:-GNU parallel}" >&2
+elif [[ -n "$rush_bin" ]]; then
+  njobs=$(getconf _NPROCESSORS_ONLN 2> /dev/null) || njobs=2
+  set -- --jobs "$njobs" "$@"
+  echo "bats-run: $njobs parallel jobs through rush" >&2
+else
+  echo "bats-run: serial, no rush on PATH" >&2
+fi
 
 bats --print-output-on-failure --report-formatter tap --output "$report_dir" "$@"
 rc=$?

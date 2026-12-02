@@ -25,7 +25,9 @@ setup()
     '}' \
     '@test "fails in helper" { helper nope; }' \
     > "$FIX/sample.bats"
-  unset GITHUB_ACTIONS GITHUB_STEP_SUMMARY
+  # A --jobs run exports its engine to every test; here it would read as the
+  # caller's own choice.
+  unset GITHUB_ACTIONS GITHUB_STEP_SUMMARY BATS_PARALLEL_BINARY_NAME
 }
 
 # run_wrapper [NAME=VALUE...] <command> [args...] — `run` with per-call
@@ -81,4 +83,99 @@ run_wrapper()
   run_wrapper "$RUN" "$FIX/does-not-exist.bats"
   assert_failure
   assert_output --partial "no TAP report written"
+}
+
+# stub_path <rush|shim|none> — sets STUB_PATH: system tools, a bats that prints
+# its engine and arguments instead of running anything, and rush as a binary,
+# as a mise shim (a symlink to mise), or absent.
+stub_path()
+{
+  local tools="$BATS_TEST_TMPDIR/tools" stub="$BATS_TEST_TMPDIR/stub" t
+  mkdir -p "$tools" "$stub" "$BATS_TEST_TMPDIR/mise"
+  for t in bash dirname mktemp rm getconf basename readlink awk wc tr cat; do
+    ln -sf "$(command -v "$t")" "$tools/$t"
+  done
+  printf '%s\n' '#!/usr/bin/env bash' 'echo "ENGINE:${BATS_PARALLEL_BINARY_NAME-}"' \
+    'printf "ARG:%s\n" "$@"' > "$stub/bats"
+  chmod +x "$stub/bats"
+  case "$1" in
+    rush)
+      printf '#!/bin/sh\n' > "$stub/rush"
+      chmod +x "$stub/rush"
+      ;;
+    shim)
+      mkdir -p "$BATS_TEST_TMPDIR/real"
+      printf '#!/bin/sh\n' > "$BATS_TEST_TMPDIR/real/rush"
+      printf '#!/bin/sh\n[ "$*" = "which rush" ] && echo %s\n' "$BATS_TEST_TMPDIR/real/rush" \
+        > "$BATS_TEST_TMPDIR/mise/mise"
+      chmod +x "$BATS_TEST_TMPDIR/real/rush" "$BATS_TEST_TMPDIR/mise/mise"
+      ln -s "$BATS_TEST_TMPDIR/mise/mise" "$stub/rush"
+      ;;
+  esac
+  STUB_PATH="$stub:$BATS_TEST_TMPDIR/mise:$tools"
+}
+
+@test "bats-run: flags alone run the repo's tests/ directory" {
+  stub_path none
+  run_wrapper PATH="$STUB_PATH" "$RUN" --filter-tags theme
+  assert_success
+  assert_output --partial "$(printf 'ARG:--filter-tags\nARG:theme')"
+  assert_line "ARG:$DOTFILES/tests/"
+}
+
+@test "bats-run: a test path, even a missing .bats file, adds no tests/" {
+  stub_path none
+  run_wrapper PATH="$STUB_PATH" "$RUN" "$FIX/sample.bats"
+  assert_line "ARG:$FIX/sample.bats"
+  refute_line "ARG:$DOTFILES/tests/"
+  run_wrapper PATH="$STUB_PATH" "$RUN" "$FIX/missing.bats"
+  assert_line "ARG:$FIX/missing.bats"
+  refute_line "ARG:$DOTFILES/tests/"
+}
+
+@test "bats-run: with rush on PATH it adds --jobs <online CPUs> through rush" {
+  local cpus
+  cpus="$(getconf _NPROCESSORS_ONLN)"
+  stub_path rush
+  run_wrapper PATH="$STUB_PATH" "$RUN" "$FIX/sample.bats"
+  assert_success
+  assert_line "ENGINE:$BATS_TEST_TMPDIR/stub/rush"
+  assert_output --partial "$(printf 'ARG:--jobs\nARG:%s' "$cpus")"
+  assert_output --partial "bats-run: $cpus parallel jobs through rush"
+}
+
+@test "bats-run: a mise shim for rush gives bats the binary behind it" {
+  stub_path shim
+  run_wrapper PATH="$STUB_PATH" "$RUN" "$FIX/sample.bats"
+  assert_success
+  assert_line "ENGINE:$BATS_TEST_TMPDIR/real/rush"
+  assert_line "ARG:--jobs"
+}
+
+@test "bats-run: without rush the run is serial" {
+  stub_path none
+  run_wrapper PATH="$STUB_PATH" "$RUN" "$FIX/sample.bats"
+  assert_success
+  assert_line "ENGINE:"
+  refute_line "ARG:--jobs"
+  assert_output --partial "bats-run: serial, no rush on PATH"
+}
+
+@test "bats-run: -j 1 is passed as given, through rush" {
+  stub_path rush
+  run_wrapper PATH="$STUB_PATH" "$RUN" -j 1 "$FIX/sample.bats"
+  assert_success
+  refute_line "ARG:--jobs"
+  assert_output --partial "$(printf 'ARG:-j\nARG:1\nARG:%s' "$FIX/sample.bats")"
+  assert_line "ENGINE:$BATS_TEST_TMPDIR/stub/rush"
+}
+
+@test "bats-run: -j4 and --jobs=4 are passed as given" {
+  stub_path rush
+  run_wrapper PATH="$STUB_PATH" "$RUN" -j4 "$FIX/sample.bats"
+  refute_line "ARG:--jobs"
+  assert_line "ARG:-j4"
+  run_wrapper PATH="$STUB_PATH" "$RUN" --jobs=4 "$FIX/sample.bats"
+  refute_line "ARG:--jobs"
+  assert_line "ARG:--jobs=4"
 }

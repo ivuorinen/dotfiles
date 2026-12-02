@@ -50,6 +50,13 @@ setup()
   assert_equal "${COPILOT_HOOK_DIR-unset}" unset
 }
 
+@test "common_setup: bats inside a test is bin/bats, which needs nothing exported" {
+  assert_equal "$(command -v bats)" "$BATS_ROOT/bin/bats"
+  run env -u 'BASH_FUNC_bats_readlinkf%%' bats --version
+  assert_success
+  assert_output --partial "Bats "
+}
+
 @test "common_setup: a pinned tool still runs with HOME moved" {
   run shfmt --version
   assert_success

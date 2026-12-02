@@ -36,6 +36,12 @@ common_setup()
   # The agent hooks exit early under Copilot CLI, which sets these.
   unset COPILOT_PROJECT_DIR COPILOT_HOOK_DIR
 
+  # A test that runs bats itself must get bin/bats. The run put
+  # libexec/bats-core first on PATH, and the bats there needs a function that
+  # bin/bats exports; under --jobs, rush starts each file through `sh -c`, and
+  # dash drops exported functions, so that bats cannot start.
+  [[ -x "${BATS_ROOT-}/bin/bats" ]] && PATH="$BATS_ROOT/bin:$PATH"
+
   # HOME no longer holds the user's git config, so commits need an identity.
   export GIT_AUTHOR_NAME=bats GIT_AUTHOR_EMAIL=bats@example.invalid
   export GIT_COMMITTER_NAME=bats GIT_COMMITTER_EMAIL=bats@example.invalid
