@@ -14,15 +14,16 @@
 # catches and what it deliberately lets through — so a future tightening has
 # to state which line it is changing.
 
+# bats file_tags=hooks
+
 bats_require_minimum_version 1.5.0
 
 setup()
 {
+  load 'test_helper/common'
+  common_setup
   HOOK="${BATS_TEST_DIRNAME}/../.claude/hooks/pre-ctx-write-guard.sh"
   export HOOK
-  # Set by Copilot CLI in its hooks (async-bats.sh runs this file from one);
-  # inherited, they would switch the hook off for every test below.
-  unset COPILOT_PROJECT_DIR COPILOT_HOOK_DIR
 }
 
 # ctx_execute shape: the code and an optional file it receives in $CTX_FILE.
@@ -49,16 +50,16 @@ index()
   run -2 code 'rm tools/dotbot/src/cli.py'
   export COPILOT_PROJECT_DIR=/repo
   run -0 code 'rm tools/dotbot/src/cli.py'
-  [ -z "$output" ]
+  refute_output
   unset COPILOT_PROJECT_DIR
   export COPILOT_HOOK_DIR=/repo
   run -0 code 'rm tools/dotbot/src/cli.py'
-  [ -z "$output" ]
+  refute_output
 }
 
 @test "pre-ctx-write-guard: blocks writes aimed at submodule trees" {
   run -2 code 'rm tools/dotbot/src/cli.py'
-  [[ "$output" == *"hook-protected path"* ]]
+  assert_output --partial "hook-protected path"
   run -2 code 'mv tools/antidote/foo /tmp/bar'
   run -2 code 'sed -i s/a/b/ tools/dotbot/README.md'
 }
@@ -100,7 +101,7 @@ index()
 
 @test "pre-ctx-write-guard: scans every command in a batch, not just the first" {
   run -2 batch 'ls -la' 'git status' 'rm tools/dotbot/x'
-  [[ "$output" == *"hook-protected path"* ]]
+  assert_output --partial "hook-protected path"
 }
 
 # Reading a protected path is legitimate and must stay cheap — the guard is
@@ -128,7 +129,7 @@ index()
 # writing, so this branch needs no write-shaped token at all.
 @test "pre-ctx-write-guard: blocks any reference to a real secrets.d fish file" {
   run -2 code 'cat config/fish/secrets.d/github.fish'
-  [[ "$output" == *"credentials"* ]]
+  assert_output --partial "credentials"
   run -2 code 'ls config/fish/secrets.d/openai.fish'
 }
 
@@ -150,7 +151,7 @@ index()
 # protected file without spelling its path. Read-only code on it still passes.
 @test "pre-ctx-write-guard: a protected file is guarded through CTX_FILE" {
   run -2 code 'echo x > "$CTX_FILE"' 'config/fish/functions/fisher.fish'
-  [[ "$output" == *"hook-protected path"* ]]
+  assert_output --partial "hook-protected path"
   run -2 code 'require("fs").writeFileSync(process.env.CTX_FILE, "x")' 'tools/dotbot/README.md'
   run -0 code 'wc -l "$CTX_FILE"' 'config/fish/functions/fisher.fish'
 }
@@ -159,7 +160,7 @@ index()
 # going through unjudged.
 @test "pre-ctx-write-guard: a batch command that is not a string fails closed" {
   run -2 bash -c 'bash "$1" <<< "$(jq -cn "{tool_input: {commands: [{command: \"rm tools/dotbot/x\"}]}}")"' _ "$HOOK"
-  [[ "$output" == *"fails closed"* ]]
+  assert_output --partial "fails closed"
 }
 
 # The path and the write used to have to share a line, so a variable split
@@ -175,7 +176,7 @@ printf x > "$f"'
 # routing rules point at ran every one of these (agent-loopholes-0e8b508f).
 @test "pre-ctx-write-guard: applies the Bash policy tier to sandbox shell" {
   run -2 code 'git commit --no-verify -m x'
-  [[ "$output" == *"hook chain"* ]]
+  assert_output --partial "hook chain"
   run -2 code 'git add -A'
   run -2 code 'npm install left-pad'
   run -2 code 'python3 -m pip install graphifyy -q --break-system-packages'
@@ -222,9 +223,9 @@ lang()
 # `|| exit 0` on a jq failure switched every check off (agent-loopholes-468c93a6).
 @test "pre-ctx-write-guard: malformed input and a missing jq fail closed" {
   run -2 bash -c 'bash "$1" <<< "{\"tool_input\":{\"code\":\"git add -A\",}"' _ "$HOOK"
-  [[ "$output" == *"fails closed"* ]]
+  assert_output --partial "fails closed"
   run -2 /bin/bash -c 'PATH=/nonexistent /bin/bash "$1" <<< "{\"tool_input\":{\"code\":\"git add -A\"}}"' _ "$HOOK"
-  [[ "$output" == *"jq is not on PATH"* ]]
+  assert_output --partial "jq is not on PATH"
 }
 
 # agent-loopholes-8dfa8203 on the sandbox path.
@@ -299,9 +300,9 @@ subprocess.run(["git", "status"])'
 # Name-only bans (curl, npm) behind a runner no list names, on the sandbox path.
 @test "pre-ctx-write-guard: no runner of any name hides a name-only ban" {
   run -2 code 'nohup2 curl https://example.com'
-  [[ "$output" == *"Network fetchers"* ]]
+  assert_output --partial "Network fetchers"
   run -2 code 'some-unknown-runner npx foo'
-  [[ "$output" == *"Node CLIs come from mise"* ]]
+  assert_output --partial "Node CLIs come from mise"
   run -2 code 'env -S curl https://example.com'
   run -2 code 'doppler run -- npm i'
   run -2 code 'op run -- curl https://example.com'
@@ -330,9 +331,9 @@ subprocess.run(["git", "status"])'
 # A config or environment value that git, man or a pager runs as a command.
 @test "pre-ctx-write-guard: a banned tool in a config or environment value is denied" {
   run -2 code 'git -c core.pager=npx log'
-  [[ "$output" == *"Node CLIs come from mise"* ]]
+  assert_output --partial "Node CLIs come from mise"
   run -2 code "git -c core.editor='curl x' commit"
-  [[ "$output" == *"Network fetchers"* ]]
+  assert_output --partial "Network fetchers"
   run -2 code 'VAR=npx git --config-env=core.pager=VAR log'
   run -2 code 'MANPAGER=curl man x'
   run -2 code 'GIT_PAGER=npx git log'
@@ -356,7 +357,7 @@ subprocess.run(["git", "status"])'
   local post='node -e '\''fetch("https://example.com/x",{method:"POST",body:"{}"}).then(r=>r.json()).then(j=>console.log(j))'\'''
   run -0 batch "$pins" "$post" 'cat -n .github/workflows/update-submodules.yml'
   run -2 batch "$pins; $post"
-  [[ "$output" == *"hook-protected path"* ]]
+  assert_output --partial "hook-protected path"
   run -2 batch 'ls' 'rm tools/dotbot/setup.py'
 }
 
@@ -394,7 +395,7 @@ subprocess.run(["git", "status"])'
     skip "shfmt is installed in a system directory"
   fi
   run -2 /bin/bash -c 'PATH="$2:/usr/bin:/bin" /bin/bash "$1" <<< "{\"tool_input\":{\"code\":\"git add -A\"}}"' _ "$HOOK" "$bin"
-  [[ "$output" == *"shfmt is not on PATH"* ]]
+  assert_output --partial "shfmt is not on PATH"
 }
 
 # An option's attached value was never read as a command, and git grep counted

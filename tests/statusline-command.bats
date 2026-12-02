@@ -9,9 +9,12 @@
 # directory so the plugin glob matches nothing — output stays deterministic
 # whether or not the ponytail plugin is installed on the test host.
 
+# bats file_tags=hooks
+
 setup()
 {
-  export DOTFILES="$PWD"
+  load 'test_helper/common'
+  common_setup
   SL="$DOTFILES/base/claude/statusline-command.sh"
   export SL
   ESC=$(printf '\033')
@@ -38,47 +41,47 @@ ctx()
 
 @test "context percentage is tokens / size" {
   run render_plain "$(ctx 50000 200000)"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"] 25%"* ]]
+  assert_success
+  assert_output --partial "] 25%"
 }
 
 @test "bar fills proportionally to usage" {
   run render_plain "$(ctx 50000 200000)" # 25% -> 2 of 8 cells
-  [[ "$output" == *"[██░░░░░░]"* ]]
+  assert_output --partial "[██░░░░░░]"
 }
 
 @test "ramp is green below 75%" {
   run render "$(ctx 100000 200000)" # 50%
-  [[ "$output" == *"${ESC}[38;5;70m"* ]]
+  assert_output --partial "${ESC}[38;5;70m"
 }
 
 @test "ramp is yellow from 75%" {
   run render "$(ctx 160000 200000)" # 80%
-  [[ "$output" == *"${ESC}[38;5;178m"* ]]
+  assert_output --partial "${ESC}[38;5;178m"
 }
 
 @test "ramp turns red at 95%" {
   run render "$(ctx 190000 200000)" # 95%
-  [[ "$output" == *"${ESC}[38;5;196m"* ]]
+  assert_output --partial "${ESC}[38;5;196m"
 }
 
 @test "94% is still yellow, not red" {
   run render "$(ctx 188000 200000)" # 94%
-  [[ "$output" == *"${ESC}[38;5;178m"* ]]
-  [[ "$output" != *"${ESC}[38;5;196m"* ]]
+  assert_output --partial "${ESC}[38;5;178m"
+  refute_output --partial "${ESC}[38;5;196m"
 }
 
 @test "colour wraps only the bar, brackets stay plain" {
   run render "$(ctx 190000 200000)"
   # '[' immediately precedes the colour escape; reset immediately precedes ']'
-  [[ "$output" == *"[${ESC}[38;5;"* ]]
-  [[ "$output" == *"${ESC}[0m]"* ]]
+  assert_output --partial "[${ESC}[38;5;"
+  assert_output --partial "${ESC}[0m]"
 }
 
 @test "model name has ' (1M context)' stripped" {
   run render_plain '{"cwd":"/tmp","model":{"display_name":"Opus 4.8 (1M context)"}}'
   [[ "$output" == "Opus 4.8 "* ]]
-  [[ "$output" != *"(1M context)"* ]]
+  refute_output --partial "(1M context)"
 }
 
 @test "model name without the suffix is left intact" {
@@ -88,9 +91,9 @@ ctx()
 
 @test "context segment is skipped when context_window is absent" {
   run render_plain '{"cwd":"/tmp","model":{"display_name":"Opus"}}'
-  [ "$status" -eq 0 ]
-  [[ "$output" != *"%"* ]]
-  [[ "$output" != *"["* ]]
+  assert_success
+  refute_output --partial "%"
+  refute_output --partial "["
 }
 
 @test "order is model, then context bar" {

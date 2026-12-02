@@ -45,8 +45,10 @@ setup_suite()
     export UV_CACHE_DIR
   fi
 
-  # A git hook (the pre-push run) exports these for the repository being
-  # pushed. Left set, they point every git call in a test at that repository
-  # instead of the throwaway one the test made.
+  # git exports these to its hooks: the pre-push run, and the pre-commit run
+  # of a commit that uses a temporary index (`git commit <path>`, `git-hunk
+  # commit`). Left set, they point every git call in a test at the outer
+  # repository instead of the throwaway one the test made, and a fixture
+  # commit dies with "invalid object … Error building trees".
   unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR GIT_PREFIX
 }

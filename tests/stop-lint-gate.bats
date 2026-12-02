@@ -9,19 +9,18 @@
 # the failure paths: a gate that exits 0 on a broken lint is
 # indistinguishable from a passing one until something ships.
 
+# bats file_tags=hooks
+
 bats_require_minimum_version 1.5.0
 
 setup()
 {
+  load 'test_helper/common'
+  common_setup
   HOOK="${BATS_TEST_DIRNAME}/../.claude/hooks/stop-lint-gate.sh"
-  WORK="$(mktemp -d)"
+  WORK="$BATS_TEST_TMPDIR/work"
   mkdir -p "$WORK/bin" "$WORK/repo"
   export HOOK WORK
-}
-
-teardown()
-{
-  rm -rf "$WORK"
 }
 
 # Build a mise stub whose `run lint` prints $1 and exits $2.
@@ -55,8 +54,8 @@ gate()
 @test "stop-lint-gate: fails a dirty lint with exit 2 and the output" {
   stub_mise "src/foo.ts:1:1 lint/style/useConst  FIXABLE" 1
   run -2 gate
-  [[ "$output" == *"Lint failed"* ]]
-  [[ "$output" == *"useConst"* ]]
+  assert_output --partial "Lint failed"
+  assert_output --partial "useConst"
 }
 
 # editorconfig-checker downloads its binary on first run; a GitHub rate limit
@@ -65,8 +64,8 @@ gate()
 @test "stop-lint-gate: names the rate limit as the cause when that is the cause" {
   stub_mise "ec: Failed to download binary: HttpError: API rate limit exceeded" 1
   run -2 gate
-  [[ "$output" == *"rate-limited"* ]]
-  [[ "$output" != *"Lint failed — fix before finishing"* ]]
+  assert_output --partial "rate-limited"
+  refute_output --partial "Lint failed — fix before finishing"
 }
 
 # Without mise the lint chain cannot run; passing silently would read as a
@@ -76,7 +75,7 @@ gate()
     skip "a system mise is on the stub PATH"
   fi
   run -2 gate
-  [[ "$output" == *"mise not found"* ]]
+  assert_output --partial "mise not found"
 }
 
 # The hook cd's to CLAUDE_PROJECT_DIR and exits 0 if that fails, rather than
