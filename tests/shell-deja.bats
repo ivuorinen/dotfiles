@@ -1,8 +1,12 @@
 #!/usr/bin/env bats
 # The deja guard in config/fish/functions/deja.fish and config/exports.
 
+# bats file_tags=shell
+
 setup()
 {
+  load 'test_helper/common'
+  common_setup
   export DOTFILES_REPO="$PWD"
   STUB="$BATS_TEST_TMPDIR/bin"
   mkdir -p "$STUB"
@@ -29,8 +33,8 @@ run_fish_deja()
     for args in "install --auto" "update" "--framed install pi-auto"; do
       # shellcheck disable=SC2086 # split the argument list on purpose
       $runner $args
-      [ "$status" -eq 1 ]
-      [[ "$output" == *"rewrites configs the dotfiles manage"* ]]
+      assert_failure 1
+      assert_output --partial "rewrites configs the dotfiles manage"
     done
   done
 }
@@ -38,7 +42,7 @@ run_fish_deja()
 @test "deja guard passes every other command through unchanged" {
   for runner in run_sh_deja run_fish_deja; do
     $runner recall "two words" --limit 3
-    [ "$status" -eq 0 ]
-    [ "$output" = "$(printf '%s\n' recall "two words" --limit 3)" ]
+    assert_success
+    assert_output "$(printf '%s\n' recall "two words" --limit 3)"
   done
 }

@@ -11,8 +11,12 @@
 # antidote and ssh-add), so these tests eval the real assignment line lifted
 # out of each file — a revert to the unconditional form fails them.
 
+# bats file_tags=shell
+
 setup()
 {
+  load 'test_helper/common'
+  common_setup
   export DOTFILES_REPO="$PWD"
 }
 
@@ -24,44 +28,44 @@ dotfiles_line()
 
 @test "bashrc has exactly one DOTFILES assignment" {
   run bash -c 'grep -c "^export DOTFILES=" "$DOTFILES_REPO/base/bashrc"'
-  [ "$status" -eq 0 ]
+  assert_success
   [ "$output" -eq 1 ]
 }
 
 @test "zshrc has exactly one DOTFILES assignment" {
   run bash -c 'grep -c "^export DOTFILES=" "$DOTFILES_REPO/base/zshrc"'
-  [ "$status" -eq 0 ]
+  assert_success
   [ "$output" -eq 1 ]
 }
 
 @test "bashrc defaults DOTFILES to \$HOME/.dotfiles when unset" {
   line="$(dotfiles_line bashrc)"
   run env -u DOTFILES HOME=/tmp/fake-home bash -c "$line"'; echo "$DOTFILES"'
-  [ "$status" -eq 0 ]
-  [ "$output" = "/tmp/fake-home/.dotfiles" ]
+  assert_success
+  assert_output "/tmp/fake-home/.dotfiles"
 }
 
 @test "zshrc defaults DOTFILES to \$HOME/.dotfiles when unset" {
   line="$(dotfiles_line zshrc)"
   run env -u DOTFILES HOME=/tmp/fake-home bash -c "$line"'; echo "$DOTFILES"'
-  [ "$status" -eq 0 ]
-  [ "$output" = "/tmp/fake-home/.dotfiles" ]
+  assert_success
+  assert_output "/tmp/fake-home/.dotfiles"
 }
 
 @test "bashrc keeps an inherited DOTFILES (./install, bats fixtures)" {
   line="$(dotfiles_line bashrc)"
   run env DOTFILES=/tmp/inherited-dotfiles HOME=/tmp/fake-home \
     bash -c "$line"'; echo "$DOTFILES"'
-  [ "$status" -eq 0 ]
-  [ "$output" = "/tmp/inherited-dotfiles" ]
+  assert_success
+  assert_output "/tmp/inherited-dotfiles"
 }
 
 @test "zshrc keeps an inherited DOTFILES (./install, bats fixtures)" {
   line="$(dotfiles_line zshrc)"
   run env DOTFILES=/tmp/inherited-dotfiles HOME=/tmp/fake-home \
     bash -c "$line"'; echo "$DOTFILES"'
-  [ "$status" -eq 0 ]
-  [ "$output" = "/tmp/inherited-dotfiles" ]
+  assert_success
+  assert_output "/tmp/inherited-dotfiles"
 }
 
 # DOTFILES must be set before the first line that dereferences it, in every

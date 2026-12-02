@@ -7,8 +7,12 @@
 # antidote and the other tools, so these tests run the real blocks lifted out
 # of each file.
 
+# bats file_tags=shell
+
 setup()
 {
+  load 'test_helper/common'
+  common_setup
   ROOT="$BATS_TEST_DIRNAME/.."
   T="$BATS_TEST_TMPDIR"
   # Two installed versions whose prompt is their own name, and a stand-in for
@@ -98,36 +102,36 @@ zsh_prompt_after_bump()
 
 @test "fish: a pruned starship version re-runs the prompt init" {
   fish_prompt_after_bump "rm -r '$T/v1'"
-  [ "$status" -eq 0 ]
-  [ "$output" = "v2" ]
+  assert_success
+  assert_output "v2"
 }
 
 @test "fish: an installed starship version keeps the prompt as it is" {
   fish_prompt_after_bump ""
-  [ "$status" -eq 0 ]
-  [ "$output" = "v1" ]
+  assert_success
+  assert_output "v1"
 }
 
 @test "zsh: a pruned starship version re-runs the prompt init" {
   zsh_prompt_after_bump "" "rm -r '$T/v1'"
-  [ "$status" -eq 0 ]
-  [ "${lines[0]}" = "v2" ]
+  assert_success
+  assert_line --index 0 "v2"
 }
 
 @test "zsh: an installed starship version keeps the prompt as it is" {
   zsh_prompt_after_bump "" ""
-  [ "$status" -eq 0 ]
-  [ "${lines[0]}" = "v1" ]
+  assert_success
+  assert_line --index 0 "v1"
 }
 
 @test "zsh: a re-init leaves starship's keymap widget unwrapped" {
   zsh_prompt_after_bump "" "rm -r '$T/v1'"
-  [ "$status" -eq 0 ]
-  [ "${lines[1]}" = "keymap=user:starship_zle-keymap-select wraps=" ]
+  assert_success
+  assert_line --index 1 "keymap=user:starship_zle-keymap-select wraps="
 }
 
 @test "zsh: a re-init keeps the keymap widget that predates starship" {
   zsh_prompt_after_bump "own_keymap() { :; }; zle -N zle-keymap-select own_keymap" "rm -r '$T/v1'"
-  [ "$status" -eq 0 ]
-  [ "${lines[1]}" = "keymap=user:starship_zle-keymap-select-wrapped wraps=own_keymap" ]
+  assert_success
+  assert_line --index 1 "keymap=user:starship_zle-keymap-select-wrapped wraps=own_keymap"
 }

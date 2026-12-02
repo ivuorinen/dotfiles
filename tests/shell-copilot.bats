@@ -1,7 +1,11 @@
 #!/usr/bin/env bats
 
+# bats file_tags=shell
+
 setup()
 {
+  load 'test_helper/common'
+  common_setup
   command -v fish > /dev/null || skip "fish not installed"
   export DOTFILES_REPO="$PWD"
   # Physical path: the function also grants each match's resolved path, and
@@ -28,16 +32,16 @@ run_copilot()
 
   run_copilot --prompt "review this" --add-dir "$TEST_HOME/another project"
 
-  [ "$status" -eq 0 ]
+  assert_success
   [ "${#lines[@]}" -eq 8 ]
-  [ "${lines[0]}" = "--add-dir" ]
-  [ "${lines[1]}" = "$TEST_HOME/.agents/skills/nitpicker" ]
-  [ "${lines[2]}" = "--add-dir" ]
-  [ "${lines[3]}" = "$COPILOT_HOME/skills/nitpicker" ]
-  [ "${lines[4]}" = "--prompt" ]
-  [ "${lines[5]}" = "review this" ]
-  [ "${lines[6]}" = "--add-dir" ]
-  [ "${lines[7]}" = "$TEST_HOME/another project" ]
+  assert_line --index 0 -- "--add-dir"
+  assert_line --index 1 "$TEST_HOME/.agents/skills/nitpicker"
+  assert_line --index 2 -- "--add-dir"
+  assert_line --index 3 "$COPILOT_HOME/skills/nitpicker"
+  assert_line --index 4 -- "--prompt"
+  assert_line --index 5 "review this"
+  assert_line --index 6 -- "--add-dir"
+  assert_line --index 7 "$TEST_HOME/another project"
 }
 
 @test "fish copilot uses default Copilot home when no override is set" {
@@ -46,11 +50,11 @@ run_copilot()
 
   run_copilot --version
 
-  [ "$status" -eq 0 ]
+  assert_success
   [ "${#lines[@]}" -eq 3 ]
-  [ "${lines[0]}" = "--add-dir" ]
-  [ "${lines[1]}" = "$TEST_HOME/.copilot/skills/nitpicker" ]
-  [ "${lines[2]}" = "--version" ]
+  assert_line --index 0 -- "--add-dir"
+  assert_line --index 1 "$TEST_HOME/.copilot/skills/nitpicker"
+  assert_line --index 2 -- "--version"
 }
 
 @test "fish copilot grants every directory a glob matches and a link's target" {
@@ -61,9 +65,9 @@ run_copilot()
 
   run_copilot --version
 
-  [ "$status" -eq 0 ]
-  [ "$output" = "$(printf '%s\n' --add-dir "$skills/alpha" --add-dir "$skills/beta" \
-    --add-dir "$COPILOT_HOME/skills/gamma" --add-dir "$TEST_HOME/elsewhere/gamma" --version)" ]
+  assert_success
+  assert_output "$(printf '%s\n' --add-dir "$skills/alpha" --add-dir "$skills/beta" \
+    --add-dir "$COPILOT_HOME/skills/gamma" --add-dir "$TEST_HOME/elsewhere/gamma" --version)"
 }
 
 @test "fish copilot skips missing directories and preserves command failure" {
@@ -71,6 +75,6 @@ run_copilot()
 
   run_copilot --version
 
-  [ "$status" -eq 27 ]
-  [ "$output" = "--version" ]
+  assert_failure 27
+  assert_output -- "--version"
 }
