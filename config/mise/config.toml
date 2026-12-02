@@ -119,7 +119,7 @@ poppler = "latest"
 yq = "4.54.3"
 
 # Git & version control
-delta = "0.20.1"
+delta = "0.23.0"
 difftastic = "0.72.0"
 "cargo:forgejo-cli" = "latest"
 "github:ivuorinen/gh-history" = "2026.03.0"
