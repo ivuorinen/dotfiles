@@ -11,6 +11,8 @@
 # Every fixture points DOTFILES at a temp tree, so no test touches the real
 # repo or the real home directory.
 
+# bats file_tags=dfm
+
 # SC2088 (tilde does not expand in quotes) is exactly the point here: these
 # fixtures write a literal `~/...` into the YAML, because expanding the tilde
 # is the checker's job — `path="${path/#\~/$HOME}"` — and substituting $HOME at
@@ -21,8 +23,10 @@ bats_require_minimum_version 1.5.0
 
 setup()
 {
+  load 'test_helper/common'
+  common_setup
   CHECK="${BATS_TEST_DIRNAME}/../local/bin/dfm-check"
-  WORK="$(mktemp -d)"
+  WORK="$BATS_TEST_TMPDIR/work"
   HOMEDIR="$WORK/home"
   mkdir -p "$WORK/tools" "$WORK/config/secrets.d" "$WORK/config/fish/secrets.d" "$HOMEDIR"
   # mkdir honours the caller's umask (0002 here), so the secrets directories
@@ -31,11 +35,6 @@ setup()
   chmod 0700 "$WORK/config/secrets.d" "$WORK/config/fish/secrets.d"
   printf -- '---\n- defaults:\n    create:\n      mode: 0755\n' > "$WORK/tools/dotbot-defaults.yaml"
   export CHECK WORK HOMEDIR
-}
-
-teardown()
-{
-  rm -rf "$WORK"
 }
 
 # Run the check against the fixture tree. HOME is redirected too, so the
@@ -64,10 +63,10 @@ declare_dir()
   chmod 0777 "$HOMEDIR/.local/state"
   declare_dir '~/.local/state' 0700
   run -1 perms
-  [[ "$output" == *"mode drift"* ]]
-  [[ "$output" == *"0777"* ]]
+  assert_output --partial "mode drift"
+  assert_output --partial "0777"
   # The printed repair must be the command the user can paste.
-  [[ "$output" == *"chmod 0700"* ]]
+  assert_output --partial "chmod 0700"
 }
 
 @test "dfm check perms: a matching mode passes" {
@@ -75,7 +74,7 @@ declare_dir()
   chmod 0700 "$HOMEDIR/.local/state"
   declare_dir '~/.local/state' 0700
   run -0 perms
-  [[ "$output" == *"match their declared mode"* ]]
+  assert_output --partial "match their declared mode"
 }
 
 # --fix is the half dotbot cannot do.
@@ -84,8 +83,8 @@ declare_dir()
   chmod 0777 "$HOMEDIR/.local/state"
   declare_dir '~/.local/state' 0700
   run -0 perms --fix
-  [[ "$output" == *"fixed:"* ]]
-  [ "$(mode "$HOMEDIR/.local/state")" = "700" ]
+  assert_output --partial "fixed:"
+  assert_equal "$(mode "$HOMEDIR/.local/state")" "700"
   # And the repair holds: a second pass has nothing left to do.
   run -0 perms
 }
@@ -95,7 +94,7 @@ declare_dir()
   chmod 0700 "$HOMEDIR/.local/state"
   declare_dir '~/.local/state' 0700
   run -0 perms --fix
-  [[ "$output" == *"repaired 0"* ]]
+  assert_output --partial "repaired 0"
 }
 
 # Files, not just directories: a secret at 0664 is the whole reason the
@@ -110,8 +109,8 @@ declare_dir()
   chmod 0664 "$WORK/config/secrets.d/github.sh"
 
   run -0 perms --fix
-  [ "$(mode "$WORK/config/fish/secrets.d/github.fish")" = "600" ]
-  [ "$(mode "$WORK/config/secrets.d/github.sh")" = "600" ]
+  assert_equal "$(mode "$WORK/config/fish/secrets.d/github.fish")" "600"
+  assert_equal "$(mode "$WORK/config/secrets.d/github.sh")" "600"
 }
 
 # The committed templates are not secrets and must keep their normal mode —
@@ -129,9 +128,9 @@ declare_dir()
     "$WORK/config/secrets.d/github.sh.example"
 
   run -0 perms --fix
-  [ "$(mode "$WORK/config/fish/secrets.d/github.fish.example")" = "664" ]
-  [ "$(mode "$WORK/config/fish/secrets.d/README.md")" = "664" ]
-  [ "$(mode "$WORK/config/secrets.d/github.sh.example")" = "664" ]
+  assert_equal "$(mode "$WORK/config/fish/secrets.d/github.fish.example")" "664"
+  assert_equal "$(mode "$WORK/config/fish/secrets.d/README.md")" "664"
+  assert_equal "$(mode "$WORK/config/secrets.d/github.sh.example")" "664"
 }
 
 @test "dfm check perms --fix: tightens the secrets directories themselves" {
@@ -141,8 +140,8 @@ declare_dir()
   # setup() starts these compliant, so drift them deliberately here.
   chmod 0775 "$WORK/config/secrets.d" "$WORK/config/fish/secrets.d"
   run -0 perms --fix
-  [ "$(mode "$WORK/config/secrets.d")" = "700" ]
-  [ "$(mode "$WORK/config/fish/secrets.d")" = "700" ]
+  assert_equal "$(mode "$WORK/config/secrets.d")" "700"
+  assert_equal "$(mode "$WORK/config/fish/secrets.d")" "700"
 }
 
 # A path in the table that does not exist on this host is skipped, so entries
@@ -151,7 +150,7 @@ declare_dir()
   declare_dir '~/.cache' 0755
   mkdir -p "$HOMEDIR/.cache"
   chmod 0755 "$HOMEDIR/.cache"
-  [ ! -e "$HOMEDIR/.aws" ]
+  assert_not_exists "$HOMEDIR/.aws"
   run -0 perms
 }
 

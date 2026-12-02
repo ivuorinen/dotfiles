@@ -7,8 +7,12 @@
 # of the real config/exports, so PATH stays as the test sets it and the stub is
 # the mise dfm runs. is-sudoer is a stub in the fake tree too.
 
+# bats file_tags=dfm
+
 setup()
 {
+  load 'test_helper/common'
+  common_setup
   REPO="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
   DFM="$REPO/local/bin/dfm"
   FAKE="$BATS_TEST_TMPDIR/dotfiles"
@@ -42,46 +46,46 @@ run_packages()
 
 @test "dfm packages: the menu lists apply, status and upgrade" {
   run_packages
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"dfm packages <command>"* ]]
-  [[ "$output" == *"apply"* ]]
-  [[ "$output" == *"status"* ]]
-  [[ "$output" == *"upgrade"* ]]
-  [[ "$output" != *"prune"* ]]
+  assert_success
+  assert_output --partial "dfm packages <command>"
+  assert_output --partial "apply"
+  assert_output --partial "status"
+  assert_output --partial "upgrade"
+  refute_output --partial "prune"
 }
 
 @test "dfm packages apply: applies every declared package" {
   run_packages apply
-  [ "$status" -eq 0 ]
+  assert_success
   grep -qx 'mise bootstrap packages apply --yes' "$CALLS"
 }
 
 @test "dfm packages apply: a failing apply fails the command" {
   mise_stub 1
   run_packages apply
-  [ "$status" -eq 1 ]
+  assert_failure 1
 }
 
 @test "dfm packages apply: a user without sudo rights is warned, not prompted" {
   sudoer_stub 1
   run_packages apply
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"no sudo rights"* ]]
-  [ ! -s "$CALLS" ]
+  assert_success
+  assert_output --partial "no sudo rights"
+  assert_file_empty "$CALLS"
 }
 
 @test "dfm packages status: reports a difference with exit 1" {
   run_packages status
-  [ "$status" -eq 0 ]
+  assert_success
   grep -qx 'mise bootstrap packages status --missing' "$CALLS"
   mise_stub 1
   run_packages status
-  [ "$status" -eq 1 ]
+  assert_failure 1
 }
 
 @test "dfm packages upgrade: upgrades the declared packages" {
   run_packages upgrade
-  [ "$status" -eq 0 ]
+  assert_success
   grep -qx 'mise bootstrap packages upgrade --yes' "$CALLS"
 }
 
@@ -93,7 +97,7 @@ run_packages()
     ln -s "$(command -v "$tool")" "$bin/$tool"
   done
   run env PATH="$bin" DOTFILES="$FAKE" "$DFM" packages apply
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"mise not found"* ]]
-  [[ "$output" == *"dfm install mise"* ]]
+  assert_failure 1
+  assert_output --partial "mise not found"
+  assert_output --partial "dfm install mise"
 }

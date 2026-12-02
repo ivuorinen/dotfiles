@@ -9,8 +9,12 @@
 # on PATH stays the curl it runs, and `github` stops at a failed fetch before
 # it reads any local key.
 
+# bats file_tags=dfm
+
 setup()
 {
+  load 'test_helper/common'
+  common_setup
   REPO="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
   DFM="$REPO/local/bin/dfm"
 }
@@ -21,8 +25,8 @@ setup()
   printf '#!/bin/sh\necho "$*" > "%s/curl-args"\nexit 28\n' "$BATS_TEST_TMPDIR" > "$stubs/curl"
   chmod +x "$stubs/curl"
   run env PATH="$stubs:$PATH" DOTFILES="$REPO" "$DFM" ssh github someone
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"No keys fetched for 'someone'"* ]]
+  assert_failure 1
+  assert_output --partial "No keys fetched for 'someone'"
   [[ "$(cat "$BATS_TEST_TMPDIR/curl-args")" == *"--connect-timeout 10 --max-time 30"* ]]
   [[ "$(cat "$BATS_TEST_TMPDIR/curl-args")" == *"https://github.com/someone.keys"* ]]
 }
@@ -35,47 +39,47 @@ setup()
     ln -s "$(command -v "$tool")" "$bin/$tool"
   done
   run env PATH="$bin" DOTFILES="$REPO" "$DFM" ssh github someone
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"curl not found"* ]]
-  [[ "$output" != *"No keys fetched"* ]]
+  assert_failure 1
+  assert_output --partial "curl not found"
+  refute_output --partial "No keys fetched"
 }
 
 @test "dfm ssh: bare invocation lists every subcommand" {
   run env DOTFILES="$REPO" "$DFM" ssh
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"signers"* ]]
-  [[ "$output" == *"check"* ]]
-  [[ "$output" == *"github"* ]]
+  assert_success
+  assert_output --partial "signers"
+  assert_output --partial "check"
+  assert_output --partial "github"
 }
 
 @test "dfm ssh: the menu explains that check writes nothing" {
   run env DOTFILES="$REPO" "$DFM" ssh
-  [[ "$output" == *"Dry run"* ]]
-  [[ "$output" == *"write nothing"* ]]
+  assert_output --partial "Dry run"
+  assert_output --partial "write nothing"
 }
 
 @test "dfm ssh: the menu documents the github user argument" {
   run env DOTFILES="$REPO" "$DFM" ssh
   # Optional: the default comes from git's github.user.
-  [[ "$output" == *"github [user]"* ]]
+  assert_output --partial "github [user]"
 }
 
 @test "dfm ssh: an unknown subcommand shows the menu instead of acting" {
   run env DOTFILES="$REPO" "$DFM" ssh definitely-not-a-subcommand
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"signers"* ]]
+  assert_failure 2
+  assert_output --partial "signers"
 }
 
 @test "dfm ssh: the section is reachable through the dispatcher" {
   # dfm-ssh is resolved dynamically as dfm-<section>; this is the regression
   # that left it working but absent from every document.
   run env DOTFILES="$REPO" "$DFM" ssh
-  [ "$status" -eq 0 ]
-  [[ "$output" != *"not a dfm command"* ]]
+  assert_success
+  refute_output --partial "not a dfm command"
 }
 
 @test "dfm ssh: appears in the top-level dfm listing" {
   run env DOTFILES="$REPO" "$DFM"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"ssh"* ]]
+  assert_success
+  assert_output --partial "ssh"
 }

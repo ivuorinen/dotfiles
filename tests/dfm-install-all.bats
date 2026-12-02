@@ -6,8 +6,12 @@
 # its call. The fake tree's config/shared.sh is empty, so the full bootstrap
 # never runs the real config/exports and PATH stays as the test set it.
 
+# bats file_tags=dfm
+
 setup()
 {
+  load 'test_helper/common'
+  common_setup
   REPO="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
   DFM="$REPO/local/bin/dfm"
   FAKE="$BATS_TEST_TMPDIR/dotfiles"
@@ -53,8 +57,8 @@ run_all()
 
 @test "dfm install all: runs mise bootstrap, the tools and the installers" {
   run_all
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"All done!"* ]]
+  assert_success
+  assert_output --partial "All done!"
   grep -qx 'mise bootstrap --yes --skip tools' "$CALLS"
   grep -qx 'mise install --yes' "$CALLS"
   grep -qx 'mise reshim' "$CALLS"
@@ -77,18 +81,18 @@ run_all()
 @test "dfm install all: a user without sudo rights skips the packages part" {
   sudoer_stub 1
   run_all
-  [ "$status" -eq 0 ]
+  assert_success
   grep -qx 'mise bootstrap --yes --skip tools,packages' "$CALLS"
-  [[ "$output" == *"system packages (no sudo rights)"* ]]
+  assert_output --partial "system packages (no sudo rights)"
 }
 
 @test "dfm install all: a failed step is named and fails the run" {
   script_stub install-cheat-test 1
   run_all
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"Completed with 1 failed step(s)"* ]]
-  [[ "$output" == *"cheat databases"* ]]
-  [[ "$output" != *"All done!"* ]]
+  assert_failure 1
+  assert_output --partial "Completed with 1 failed step(s)"
+  assert_output --partial "cheat databases"
+  refute_output --partial "All done!"
   # Every later step still ran.
   grep -qx 'install-gh-extensions' "$CALLS"
   grep -qx 'install-completions' "$CALLS"
@@ -98,8 +102,8 @@ run_all()
   script_stub install-cheat-a 1
   script_stub install-cheat-test 0
   run env PATH="$STUBS:$PATH" DOTFILES="$FAKE" "$DFM" install cheat-databases < /dev/null
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"install-cheat-a.sh failed"* ]]
+  assert_failure 1
+  assert_output --partial "install-cheat-a.sh failed"
   grep -qx 'install-cheat-a' "$CALLS"
   grep -qx 'install-cheat-test' "$CALLS"
 }
@@ -107,7 +111,7 @@ run_all()
 @test "dfm install all: a failed mise bootstrap fails the run but the tools still install" {
   mise_stub 1
   run_all
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"mise bootstrap"* ]]
+  assert_failure 1
+  assert_output --partial "mise bootstrap"
   grep -qx 'mise install --yes' "$CALLS"
 }

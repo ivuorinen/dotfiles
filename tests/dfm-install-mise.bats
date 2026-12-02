@@ -8,12 +8,16 @@
 # MISE_INSTALL_PATH (or mise.run's default), DOTFILES is a scratch tree whose
 # shared.sh is empty, and PATH keeps no directory that holds a real mise.
 
+# bats file_tags=dfm
+
 bats_require_minimum_version 1.5.0
 
 setup()
 {
+  load 'test_helper/common'
+  common_setup
   REPO="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
-  TMP="$(mktemp -d)"
+  TMP="$BATS_TEST_TMPDIR/tmp"
   mkdir -p "$TMP/dotfiles/config" "$TMP/dotfiles/local/bin" "$TMP/bin" \
     "$TMP/home" "$TMP/xdgbin"
   : > "$TMP/dotfiles/config/shared.sh"
@@ -55,11 +59,6 @@ STUB
   done
 }
 
-teardown()
-{
-  rm -rf "$TMP"
-}
-
 # Run `dfm install mise`; extra NAME=value arguments go to env.
 install_mise()
 {
@@ -69,31 +68,31 @@ install_mise()
 
 @test "dfm install mise: a custom XDG_BIN_HOME receives the mise binary" {
   install_mise XDG_BIN_HOME="$TMP/xdgbin"
-  [ "$status" -eq 0 ]
-  [ -x "$TMP/xdgbin/mise" ]
-  [ ! -e "$TMP/home/.local/bin/mise" ]
-  [[ "$output" == *"mise tools installed!"* ]]
+  assert_success
+  assert_file_executable "$TMP/xdgbin/mise"
+  assert_not_exists "$TMP/home/.local/bin/mise"
+  assert_output --partial "mise tools installed!"
 }
 
 @test "dfm install mise: a failed installer download fails the step" {
   install_mise XDG_BIN_HOME="$TMP/xdgbin" CURL_FAIL=1
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"Failed to install mise"* ]]
-  [[ "$output" != *"mise tools installed!"* ]]
+  assert_failure
+  assert_output --partial "Failed to install mise"
+  refute_output --partial "mise tools installed!"
 }
 
 @test "dfm install mise: a transfer cut after the script arrives runs nothing" {
   install_mise XDG_BIN_HOME="$TMP/xdgbin" CURL_CUT=1
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"Failed to install mise"* ]]
-  [ ! -e "$TMP/xdgbin/mise" ]
+  assert_failure
+  assert_output --partial "Failed to install mise"
+  assert_not_exists "$TMP/xdgbin/mise"
 }
 
 @test "dfm install mise: without XDG_BIN_HOME mise goes to ~/.local/bin" {
   run env -u XDG_BIN_HOME PATH="$TMP/bin:$NO_MISE_PATH" HOME="$TMP/home" \
     DOTFILES="$TMP/dotfiles" GITHUB_TOKEN=test "$REPO/local/bin/dfm-install" mise
-  [ "$status" -eq 0 ]
-  [ -x "$TMP/home/.local/bin/mise" ]
+  assert_success
+  assert_file_executable "$TMP/home/.local/bin/mise"
 }
 
 # A host-unsupported tool makes `mise install` fail while the rest installed:
@@ -103,9 +102,9 @@ install_mise()
     "$TMP/calls" > "$TMP/bin/mise"
   chmod +x "$TMP/bin/mise"
   install_mise
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"installed with warnings"* ]]
-  [[ "$output" != *"mise tools installed!"* ]]
+  assert_success
+  assert_output --partial "installed with warnings"
+  refute_output --partial "mise tools installed!"
   grep -qx 'mise reshim' "$TMP/calls"
   # Packages are not this step's job any more.
   run ! grep -q 'bootstrap' "$TMP/calls"
@@ -120,10 +119,10 @@ install_mise()
   printf '#!/bin/sh\necho "mise $*" >> "%s"\nexit 0\n' "$TMP/calls" > "$TMP/bin/mise"
   chmod +x "$TMP/bin/mise"
   install_mise
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"mise tools installed!"* ]]
-  [ "$(grep -v reshim "$TMP/calls" | tr '\n' '|')" = \
-    'mise install --yes|mise lock --global|mise install --yes|' ]
+  assert_success
+  assert_output --partial "mise tools installed!"
+  assert_equal "$(grep -v reshim "$TMP/calls" | tr '\n' '|')" \
+    'mise install --yes|mise lock --global|mise install --yes|'
 }
 
 # Once the lockfile exists `mise install` keeps it current, and a full
@@ -134,7 +133,7 @@ install_mise()
   mkdir -p "$TMP/dotfiles/config/mise"
   : > "$TMP/dotfiles/config/mise/mise.lock"
   install_mise
-  [ "$status" -eq 0 ]
+  assert_success
   grep -qx 'mise install --yes' "$TMP/calls"
   run ! grep -q 'mise lock' "$TMP/calls"
 }
@@ -144,7 +143,7 @@ install_mise()
     "$TMP/calls" > "$TMP/bin/mise"
   chmod +x "$TMP/bin/mise"
   install_mise
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"installed with warnings"* ]]
-  [[ "$output" != *"mise tools installed!"* ]]
+  assert_success
+  assert_output --partial "installed with warnings"
+  refute_output --partial "mise tools installed!"
 }
