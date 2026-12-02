@@ -6,8 +6,9 @@ name: Tests
 on:
   push:
     branches: [main]
+  # Every PR, not only PRs into main: a stacked PR targets the branch below
+  # it and must be tested against that base before GitHub retargets it.
   pull_request:
-    branches: [main]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -51,7 +52,8 @@ jobs:
 
       # The pins live in .mise/config.toml, which mirrors
       # config/mise/config.toml, so the suite runs on the versions the
-      # dotfiles install. install_args limits mise to these tools instead of
+      # dotfiles install (the bats helpers and rush are repo-only pins).
+      # install_args limits mise to these tools instead of
       # the whole .mise/config.toml toolchain. No mise_toml input: mise merges
       # it with .mise/config.toml rather than replacing it, and
       # .mise/config.toml wins wherever both pin a tool.
@@ -72,10 +74,14 @@ jobs:
       # node: tests/pi-git-policy.bats loads the omp git-policy extension with
       # Node's TypeScript type stripping (22.18+) and skips without it; this
       # pins a Node that has it instead of relying on the runner image's.
+      # npm:bats-assert, npm:bats-support, http:bats-file: the helper
+      # libraries every test loads; tests/setup_suite.bash aborts the run
+      # without them.
+      # rush: the engine `bats --jobs` runs test files through.
       - name: Install pinned tools
         uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
-          install_args: python shfmt uv age bats tmux yamllint jq node
+          install_args: python shfmt uv age bats tmux yamllint jq node npm:bats-assert npm:bats-support http:bats-file rush
 
       - name: Run test suite
         # scripts/bats-run.sh is the same runner as the pre-commit hook:
