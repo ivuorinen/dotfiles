@@ -3,8 +3,12 @@
 # test-all.sh. It must keep bats' exit status and end with one block naming
 # every failing test as file:line, plus GitHub annotations under Actions.
 
+# bats file_tags=scripts
+
 setup()
 {
+  load 'test_helper/common'
+  common_setup
   RUN="$BATS_TEST_DIRNAME/../scripts/bats-run.sh"
   FIX="$BATS_TEST_TMPDIR/fixture"
   mkdir -p "$FIX"
@@ -33,33 +37,33 @@ run_wrapper()
 
 @test "bats-run: a red run keeps bats' non-zero exit" {
   run_wrapper "$RUN" "$FIX/sample.bats"
-  [ "$status" -ne 0 ]
+  assert_failure
 }
 
 @test "bats-run: a green run exits 0 and prints no summary" {
   run_wrapper "$RUN" "$FIX/sample.bats" -f passes
-  [ "$status" -eq 0 ]
-  [[ "$output" != *"failing bats test"* ]]
+  assert_success
+  refute_output --partial "failing bats test"
 }
 
 @test "bats-run: the summary names every failure with file:line and assertion" {
   run_wrapper "$RUN" "$FIX/sample.bats"
-  [[ "$output" == *"2 failing bats test(s)"* ]]
-  [[ "$output" == *"sample.bats:6  fails inline, with | pipe"* ]]
-  [[ "$output" == *'[ "$output" = bye ]'* ]]
+  assert_output --partial "2 failing bats test(s)"
+  assert_output --partial "sample.bats:6  fails inline, with | pipe"
+  assert_output --partial '[ "$output" = bye ]'
 }
 
 @test "bats-run: a failure inside a helper points at the test's line" {
   run_wrapper "$RUN" "$FIX/sample.bats"
   # The helper is on line 2; the test that called it is on line 8.
-  [[ "$output" == *"sample.bats:8  fails in helper"* ]]
-  [[ "$output" != *"sample.bats:2 "* ]]
+  assert_output --partial "sample.bats:8  fails in helper"
+  refute_output --partial "sample.bats:2 "
 }
 
 @test "bats-run: GitHub Actions gets escaped ::error annotations" {
   run_wrapper GITHUB_ACTIONS=true "$RUN" "$FIX/sample.bats"
-  [[ "$output" == *"::error file="*"sample.bats,line=6,title=bats%3A fails inline%2C with | pipe::[ \"\$output\" = bye ]"* ]]
-  [[ "$output" == *"line=8,title=bats%3A fails in helper::"* ]]
+  assert_output --regexp '::error file=.*sample\.bats,line=6,title=bats%3A fails inline%2C with [|] pipe::\[ "\$output" = bye ]'
+  assert_output --partial "line=8,title=bats%3A fails in helper::"
 }
 
 @test "bats-run: GitHub Actions gets a job-summary table" {
@@ -70,11 +74,11 @@ run_wrapper()
 
 @test "bats-run: no annotations outside GitHub Actions" {
   run_wrapper "$RUN" "$FIX/sample.bats"
-  [[ "$output" != *"::error"* ]]
+  refute_output --partial "::error"
 }
 
 @test "bats-run: a bats abort says no report was written" {
   run_wrapper "$RUN" "$FIX/does-not-exist.bats"
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"no TAP report written"* ]]
+  assert_failure
+  assert_output --partial "no TAP report written"
 }

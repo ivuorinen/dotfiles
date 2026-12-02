@@ -1,5 +1,7 @@
 #!/usr/bin/env bats
 
+# bats file_tags=scripts
+
 bats_require_minimum_version 1.5.0
 
 # scripts/install-cheat-purebashbible.sh clones pure-bash-bible and turns each
@@ -12,8 +14,10 @@ bats_require_minimum_version 1.5.0
 
 setup()
 {
+  load 'test_helper/common'
+  common_setup
   SCRIPT="$BATS_TEST_DIRNAME/../scripts/install-cheat-purebashbible.sh"
-  TMP="$(mktemp -d)"
+  TMP="$BATS_TEST_TMPDIR/tmp"
   mkdir -p "$TMP/bin" "$TMP/dotfiles/config" "$TMP/cache" "$TMP/cheats"
   # replaceable returns 1 when the destination should be overwritten.
   printf 'replaceable() { return 1; }\n' > "$TMP/dotfiles/config/shared.sh"
@@ -39,11 +43,6 @@ STUB
   chmod +x "$TMP/bin/"*
 }
 
-teardown()
-{
-  rm -rf "$TMP"
-}
-
 # Run the script against the stubs and the scratch cache.
 run_pbb()
 {
@@ -54,8 +53,8 @@ run_pbb()
 
 @test "install-cheat-purebashbible: a fresh clone produces a cheatsheet" {
   run_pbb
-  [ "$status" -eq 0 ]
-  [ "$(head -1 "$TMP/cheats/strings")" = "---" ]
+  assert_success
+  assert_equal "$(head -1 "$TMP/cheats/strings")" "---"
   grep -qx 'syntax: bash' "$TMP/cheats/strings"
   grep -q 'Trim leading and trailing' "$TMP/cheats/strings"
   run ! grep -q 'CHAPTER END' "$TMP/cheats/strings"
@@ -65,17 +64,17 @@ run_pbb()
   mkdir -p "$TMP/cache/cheat/pbb/.git" "$TMP/cache/cheat/pbb/manuscript"
   printf '# Arrays\n\nReverse an array.\n' > "$TMP/cache/cheat/pbb/manuscript/chapter2.txt"
   run_pbb
-  [ "$status" -eq 0 ]
+  assert_success
   grep -q 'reset --hard origin/master' "$CALLS"
   grep -q 'pull -q' "$CALLS"
-  [ -f "$TMP/cheats/arrays" ]
+  assert_file_exists "$TMP/cheats/arrays"
   run ! grep -q 'git clone' "$CALLS"
 }
 
 @test "install-cheat-purebashbible: a missing tool stops before cloning" {
   MISSING_TOOL=cheat
   run_pbb
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"cheat is missing"* ]]
+  assert_failure 1
+  assert_output --partial "cheat is missing"
   run ! grep -q 'git clone' "$CALLS"
 }

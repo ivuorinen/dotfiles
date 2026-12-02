@@ -9,8 +9,12 @@
 # The id-convention cases call the script's own node_id(), so a change to that
 # function is caught here rather than discovered as a graph full of orphans.
 
+# bats file_tags=scripts
+
 setup()
 {
+  load 'test_helper/common'
+  common_setup
   SCRIPT="$BATS_TEST_DIRNAME/../scripts/graphify-tests.py"
   GRAPH="$BATS_TEST_DIRNAME/../graphify-out/graph.json"
 }
@@ -30,42 +34,42 @@ print(m.node_id(sys.argv[1]))
   # graphify's AST names local/bin/msgr -> local_bin_msgr. Anything else
   # orphans every tests edge.
   run node_id "local/bin/msgr"
-  [ "$status" -eq 0 ]
-  [ "$output" = "local_bin_msgr" ]
+  assert_success
+  assert_output "local_bin_msgr"
 }
 
 @test "graphify-tests: node_id drops the extension" {
   run node_id ".claude/hooks/pre-bash-route.sh"
-  [ "$output" = "claude_hooks_pre_bash_route" ]
+  assert_output "claude_hooks_pre_bash_route"
 }
 
 @test "graphify-tests: node_id collapses hyphens to underscores" {
   run node_id "local/bin/theme-mode"
-  [ "$output" = "local_bin_theme_mode" ]
+  assert_output "local_bin_theme_mode"
 }
 
 @test "graphify-tests: node_id keeps every directory level" {
   # Using only the basename would collide same-named files in different dirs.
   run node_id "config/theme/handlers.d/tmux"
-  [ "$output" = "config_theme_handlers_d_tmux" ]
+  assert_output "config_theme_handlers_d_tmux"
 }
 
 @test "graphify-tests: --check writes nothing" {
   [ -f "$GRAPH" ] || skip "no graph built"
   before=$(md5 -q "$GRAPH" 2> /dev/null || md5sum "$GRAPH" | cut -d' ' -f1)
   run "$SCRIPT" --check
-  [ "$status" -eq 0 ]
+  assert_success
   after=$(md5 -q "$GRAPH" 2> /dev/null || md5sum "$GRAPH" | cut -d' ' -f1)
-  [ "$before" = "$after" ]
+  assert_equal "$before" "$after"
 }
 
 @test "graphify-tests: --check reports files, cases and edges" {
   [ -f "$GRAPH" ] || skip "no graph built"
   run "$SCRIPT" --check
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"test files:"* ]]
-  [[ "$output" == *"test cases:"* ]]
-  [[ "$output" == *"tests edges:"* ]]
+  assert_success
+  assert_output --partial "test files:"
+  assert_output --partial "test cases:"
+  assert_output --partial "tests edges:"
 }
 
 @test "graphify-tests: applying twice is idempotent" {
@@ -82,7 +86,7 @@ import json
 g = json.load(open('$GRAPH'))
 print(len(g['nodes']), len(g['links']))
 ")
-  [ "$first" = "$second" ]
+  assert_equal "$first" "$second"
 }
 
 @test "graphify-tests: every emitted edge points at a node that exists" {
@@ -95,7 +99,7 @@ ids = {n['id'] for n in g['nodes']}
 bad = [e for e in g['links'] if e['source'] not in ids or e['target'] not in ids]
 print(len(bad))
 "
-  [ "$output" = "0" ]
+  assert_output "0"
 }
 
 @test "graphify-tests: the suite is reachable from the code it covers" {
@@ -113,6 +117,6 @@ assert any(e['source'] == 'tests_msgr' and e['target'].startswith('local_bin_msg
     'msgr.bats is not linked to local/bin/msgr'
 print('ok')
 "
-  [ "$status" -eq 0 ]
-  [ "$output" = "ok" ]
+  assert_success
+  assert_output "ok"
 }

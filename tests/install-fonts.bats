@@ -1,5 +1,7 @@
 #!/usr/bin/env bats
 
+# bats file_tags=scripts
+
 bats_require_minimum_version 1.5.0
 
 # scripts/install-fonts.sh fetches release JSON (gh, else curl), picks the
@@ -11,8 +13,10 @@ bats_require_minimum_version 1.5.0
 
 setup()
 {
+  load 'test_helper/common'
+  common_setup
   SCRIPT="$BATS_TEST_DIRNAME/../scripts/install-fonts.sh"
-  TMP="$(mktemp -d)"
+  TMP="$BATS_TEST_TMPDIR/tmp"
   mkdir -p "$TMP/bin" "$TMP/dotfiles/config" "$TMP/home"
   : > "$TMP/dotfiles/config/shared.sh"
   FONT_DIR="$TMP/home/.local/share/fonts"
@@ -70,11 +74,6 @@ STUB
   chmod +x "$TMP/bin/"*
 }
 
-teardown()
-{
-  rm -rf "$TMP"
-}
-
 # Run the script against the stubs; extra arguments go to the script.
 run_fonts()
 {
@@ -92,22 +91,22 @@ install_all_fonts()
 
 @test "install-fonts: an unauthenticated gh falls back to curl" {
   run_fonts
-  [ "$status" -eq 0 ]
+  assert_success
   grep -q '^gh api repos/ryanoasis/nerd-fonts/releases/latest' "$CALLS"
   grep -q '^curl .*https://api.github.com/repos/ryanoasis/nerd-fonts/releases/latest' "$CALLS"
-  [ -f "$FONT_DIR/Font-Regular.ttf" ]
+  assert_file_exists "$FONT_DIR/Font-Regular.ttf"
 }
 
 @test "install-fonts: an authenticated gh needs no curl for release JSON" {
   GH_OK=1
   run_fonts
-  [ "$status" -eq 0 ]
+  assert_success
   run ! grep -q '^curl .*api.github.com' "$CALLS"
 }
 
 @test "install-fonts: each font downloads the asset its glob names" {
   run_fonts
-  [ "$status" -eq 0 ]
+  assert_success
   grep -q 'https://example.test/dl/JetBrainsMono.zip' "$CALLS"
   grep -q 'https://example.test/dl/monaspace-static-v1.400.zip' "$CALLS"
   run ! grep -q 'Decoy' "$CALLS"
@@ -121,13 +120,13 @@ install_all_fonts()
   : > "$FONT_DIR/JetBrainsMono-Regular.ttf"
   : > "$FONT_DIR/JetBrainsMonoNL-Regular.ttf"
   run_fonts
-  [ "$status" -eq 0 ]
+  assert_success
   grep -q 'https://example.test/dl/JetBrainsMono.zip' "$CALLS"
 }
 
 @test "install-fonts: downloads refuse a redirect off https" {
   run_fonts
-  [ "$status" -eq 0 ]
+  assert_success
   downloads=$(grep -c '^curl .* -o ' "$CALLS")
   [ "$downloads" -eq 2 ]
   [ "$(grep '^curl .* -o ' "$CALLS" | grep -c -- "--proto-redir =https")" -eq 2 ]
@@ -136,19 +135,19 @@ install_all_fonts()
 @test "install-fonts: installed fonts are skipped without a network call" {
   install_all_fonts
   run_fonts
-  [ "$status" -eq 0 ]
-  [ ! -s "$CALLS" ]
+  assert_success
+  assert_file_empty "$CALLS"
 }
 
 @test "install-fonts: --force reinstalls installed fonts" {
   install_all_fonts
   run_fonts --force
-  [ "$status" -eq 0 ]
+  assert_success
   [ "$(grep -c '^curl .* -o ' "$CALLS")" -eq 2 ]
 }
 
 @test "install-fonts: an unknown option exits 1" {
   run_fonts --bogus
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"Unknown option: --bogus"* ]]
+  assert_failure 1
+  assert_output --partial "Unknown option: --bogus"
 }

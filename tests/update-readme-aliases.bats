@@ -1,10 +1,14 @@
 #!/usr/bin/env bats
 # Tests for scripts/update-readme-aliases.sh — the docs/aliases.md generator.
 
+# bats file_tags=scripts
+
 setup()
 {
+  load 'test_helper/common'
+  common_setup
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
-  TEST_DOTFILES="$(mktemp -d)"
+  TEST_DOTFILES="$BATS_TEST_TMPDIR/dotfiles"
   mkdir -p "$TEST_DOTFILES/config/fish" "$TEST_DOTFILES/docs"
 
   # common = identical in both → shared; the rest are shell-specific.
@@ -18,24 +22,19 @@ alias fishonly='echo fish'
 EOF
 }
 
-teardown()
-{
-  rm -rf "$TEST_DOTFILES"
-}
-
 @test "generates docs/aliases.md and partitions aliases by shell" {
   run env DOTFILES="$TEST_DOTFILES" bash "$REPO_ROOT/scripts/update-readme-aliases.sh"
-  [ "$status" -eq 0 ]
-  [ -f "$TEST_DOTFILES/docs/aliases.md" ]
+  assert_success
+  assert_file_exists "$TEST_DOTFILES/docs/aliases.md"
 
   run cat "$TEST_DOTFILES/docs/aliases.md"
-  [[ "$output" == *"## Shared (bash, zsh, fish)"* ]]
-  [[ "$output" == *"## Bash & Zsh"* ]]
-  [[ "$output" == *"## Fish"* ]]
-  [[ "$output" == *"common"* ]]
-  [[ "$output" == *"bzonly"* ]]
-  [[ "$output" == *"fishonly"* ]]
-  [[ "$output" == *"Total aliases: 3"* ]]
+  assert_output --partial "## Shared (bash, zsh, fish)"
+  assert_output --partial "## Bash & Zsh"
+  assert_output --partial "## Fish"
+  assert_output --partial "common"
+  assert_output --partial "bzonly"
+  assert_output --partial "fishonly"
+  assert_output --partial "Total aliases: 3"
 }
 
 @test "fish abbreviations are folded into the fish alias set" {
@@ -45,11 +44,11 @@ teardown()
     >> "$TEST_DOTFILES/config/fish/alias.fish"
 
   run env DOTFILES="$TEST_DOTFILES" bash "$REPO_ROOT/scripts/update-readme-aliases.sh"
-  [ "$status" -eq 0 ]
+  assert_success
 
   # An abbr-only entry proves abbr lines are parsed at all.
   run grep -q 'abbronly' "$TEST_DOTFILES/docs/aliases.md"
-  [ "$status" -eq 0 ]
+  assert_success
 
   # An alias+abbr with the same command must land in the Shared section.
   shared="$(awk '/^## Shared/{f=1;next} /^## /{f=0} f' "$TEST_DOTFILES/docs/aliases.md")"
@@ -65,11 +64,11 @@ EOF
   : > "$TEST_DOTFILES/config/fish/alias.fish"
 
   run env DOTFILES="$TEST_DOTFILES" bash "$REPO_ROOT/scripts/update-readme-aliases.sh"
-  [ "$status" -eq 0 ]
+  assert_success
 
   run cat "$TEST_DOTFILES/docs/aliases.md"
-  [[ "$output" == *'foo \| bar\|baz'* ]]
-  [[ "$output" != *'\\|'* ]]
+  assert_output --partial 'foo \| bar\|baz'
+  refute_output --partial '\\|'
 }
 
 @test "fish functions are collected via --wraps or --description" {
@@ -89,16 +88,16 @@ end
 EOF
 
   run env DOTFILES="$TEST_DOTFILES" bash "$REPO_ROOT/scripts/update-readme-aliases.sh"
-  [ "$status" -eq 0 ]
+  assert_success
 
   run cat "$TEST_DOTFILES/docs/aliases.md"
   # --wraps matches the bash alias command → shared section.
   shared="$(awk '/^## Shared/{f=1;next} /^## /{f=0} f' "$TEST_DOTFILES/docs/aliases.md")"
   [[ "$shared" == *"dotc"* ]]
   # --description-only function appears with its description as the command.
-  [[ "$output" == *"cd to git root"* ]]
+  assert_output --partial "cd to git root"
   # A function with neither --wraps nor --description is skipped.
-  [[ "$output" != *"complex"* ]]
+  refute_output --partial "complex"
 }
 
 @test "an eza-guarded alias is listed as its primary (first) definition" {
@@ -119,10 +118,10 @@ end
 EOF
 
   run env DOTFILES="$TEST_DOTFILES" bash "$REPO_ROOT/scripts/update-readme-aliases.sh"
-  [ "$status" -eq 0 ]
+  assert_success
 
   run cat "$TEST_DOTFILES/docs/aliases.md"
-  [[ "$output" != *"system fallback"* ]]
+  refute_output --partial "system fallback"
   shared="$(awk '/^## Shared/{f=1;next} /^## /{f=0} f' "$TEST_DOTFILES/docs/aliases.md")"
   [[ "$shared" == *"ls"* ]]
 }
@@ -132,11 +131,11 @@ EOF
   printf "alias dup='two'\n" > "$TEST_DOTFILES/config/fish/alias.fish"
 
   run env DOTFILES="$TEST_DOTFILES" bash "$REPO_ROOT/scripts/update-readme-aliases.sh"
-  [ "$status" -eq 0 ]
+  assert_success
 
   run cat "$TEST_DOTFILES/docs/aliases.md"
-  [[ "$output" != *"## Shared"* ]]
-  [[ "$output" == *"## Bash & Zsh"* ]]
-  [[ "$output" == *"## Fish"* ]]
-  [[ "$output" == *"Total aliases: 2"* ]]
+  refute_output --partial "## Shared"
+  assert_output --partial "## Bash & Zsh"
+  assert_output --partial "## Fish"
+  assert_output --partial "Total aliases: 2"
 }

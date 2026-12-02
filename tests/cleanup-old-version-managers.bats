@@ -6,8 +6,12 @@
 # config/exports, which rebuilds PATH and would drop the stubs below. brew is
 # a stub on PATH, so no test can uninstall a real package.
 
+# bats file_tags=scripts
+
 setup()
 {
+  load 'test_helper/common'
+  common_setup
   SCRIPT="$BATS_TEST_DIRNAME/../scripts/cleanup-old-version-managers.sh"
   FAKE="$BATS_TEST_TMPDIR/dotfiles"
   STUBS="$BATS_TEST_TMPDIR/stubs"
@@ -39,23 +43,23 @@ run_cleanup()
 
 @test "cleanup-old-version-managers: removes the Homebrew Bundle lock file" {
   run_cleanup
-  [ "$status" -eq 0 ]
-  [ ! -e "$LOCK" ]
-  [[ "$output" == *"Removed Homebrew Bundle lock file: $LOCK"* ]]
+  assert_success
+  assert_not_exists "$LOCK"
+  assert_output --partial "Removed Homebrew Bundle lock file: $LOCK"
   # Only the lock file: brew.env sits next to it and stays.
-  [ -f "$HOME_DIR/.config/homebrew/brew.env" ]
+  assert_file_exists "$HOME_DIR/.config/homebrew/brew.env"
 }
 
 @test "cleanup-old-version-managers: --dry-run keeps the lock file" {
   run_cleanup --dry-run
-  [ "$status" -eq 0 ]
-  [ -f "$LOCK" ]
-  [[ "$output" == *"[DRY RUN] Would remove Homebrew Bundle lock file: $LOCK"* ]]
+  assert_success
+  assert_file_exists "$LOCK"
+  assert_output --partial "[DRY RUN] Would remove Homebrew Bundle lock file: $LOCK"
 }
 
 @test "cleanup-old-version-managers: a missing lock file is not reported" {
   rm "$LOCK"
   run_cleanup
-  [ "$status" -eq 0 ]
-  [[ "$output" != *"Homebrew Bundle lock file"* ]]
+  assert_success
+  refute_output --partial "Homebrew Bundle lock file"
 }
