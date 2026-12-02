@@ -1,5 +1,7 @@
 #!/usr/bin/env bats
 
+# bats file_tags=bin
+
 bats_require_minimum_version 1.5.0
 
 # ae encrypts to the SSH public keys published on a GitHub profile; ad
@@ -9,10 +11,12 @@ bats_require_minimum_version 1.5.0
 
 setup()
 {
+  load 'test_helper/common'
+  common_setup
   A="$BATS_TEST_DIRNAME/../local/bin/a"
   AE="$BATS_TEST_DIRNAME/../local/bin/ae"
   AD="$BATS_TEST_DIRNAME/../local/bin/ad"
-  TMP="$(mktemp -d)"
+  TMP="$BATS_TEST_TMPDIR/tmp"
   mkdir -p "$TMP/bin" "$TMP/work"
   # ae and ad run a, which logs every run; keep that out of the real ~/.cache.
   export AGE_LOGFILE="$TMP/a.log"
@@ -86,9 +90,8 @@ stale_keys()
 teardown()
 {
   # u+rwx, not u+w: a test that locks a directory (chmod 000) must leave it
-  # listable again, or rm -rf cannot descend into it.
-  chmod -R u+rwx "$TMP" 2> /dev/null
-  rm -rf "$TMP"
+  # listable again, or bats' rm -rf of its temp dir cannot descend into it.
+  chmod -R u+rwx "$TMP" 2> /dev/null || true
 }
 
 age_run()
@@ -102,67 +105,67 @@ age_run()
 @test "ae: refuses to run without age installed" {
   rm "$TMP/bin/age"
   age_run "$AE" "$TMP/work/secret.txt"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"age is not installed"* ]]
+  assert_failure 1
+  assert_output --partial "age is not installed"
 }
 
 @test "ad: refuses to run without age installed" {
   rm "$TMP/bin/age"
   age_run "$AD" "$TMP/work/secret.txt.age"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"age is not installed"* ]]
+  assert_failure 1
+  assert_output --partial "age is not installed"
 }
 
 @test "ae: refuses to run without curl installed" {
   rm "$TMP/bin/curl"
   age_run "$AE" "$TMP/work/secret.txt"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"curl is not installed"* ]]
+  assert_failure 1
+  assert_output --partial "curl is not installed"
 }
 
 @test "ae: no argument prints usage" {
   age_run "$AE"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"Usage:"* ]]
+  assert_failure 1
+  assert_output --partial "Usage:"
 }
 
 @test "ad: no argument prints usage" {
   age_run "$AD"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"Usage:"* ]]
+  assert_failure 1
+  assert_output --partial "Usage:"
 }
 
 @test "ae: rejects a file that does not exist" {
   age_run "$AE" "$TMP/work/missing.txt"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"does not exist"* ]]
+  assert_failure 1
+  assert_output --partial "does not exist"
 }
 
 @test "ad: rejects a file that does not exist" {
   age_run "$AD" "$TMP/work/missing.age"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"does not exist"* ]]
+  assert_failure 1
+  assert_output --partial "does not exist"
 }
 
 @test "ae: fetches the keys file when it is missing" {
   no_age_output
   age_run "$AE" "$TMP/work/secret.txt"
-  [ "$status" -eq 0 ]
+  assert_success
   grep -q 'https://example.invalid/keys' "$CALLS"
-  [ -f "$KEYS" ]
+  assert_file_exists "$KEYS"
 }
 
 @test "ae: the fetched keys file is read-only" {
   no_age_output
   age_run "$AE" "$TMP/work/secret.txt"
-  [ "$(stat -c '%a' "$KEYS" 2> /dev/null || stat -f '%Lp' "$KEYS")" = "400" ]
+  assert_equal "$(stat -c '%a' "$KEYS" 2> /dev/null || stat -f '%Lp' "$KEYS")" "400"
 }
 
 @test "ae: does not refetch keys that are already on disk" {
   no_age_output
   printf 'ssh-ed25519 AAAA existing\n' > "$KEYS"
   age_run "$AE" "$TMP/work/secret.txt"
-  [ "$status" -eq 0 ]
+  assert_success
   run ! grep -q '^curl ' "$CALLS"
 }
 
@@ -171,9 +174,9 @@ age_run()
   no_age_output
   stale_keys
   age_run "$AE" "$TMP/work/secret.txt"
-  [ "$status" -eq 0 ]
+  assert_success
   grep -q '^curl ' "$CALLS"
-  [ "$(cat "$KEYS")" = "ssh-ed25519 AAAA fake" ]
+  assert_equal "$(cat "$KEYS")" "ssh-ed25519 AAAA fake"
 }
 
 @test "ae: a failed refresh warns and keeps using the cached keys" {
@@ -181,9 +184,9 @@ age_run()
   stale_keys
   run --separate-stderr env PATH="$TMP/bin" CURL_FAIL=1 AGE_KEYSFILE="$KEYS" \
     AGE_KEYSSOURCE="https://example.invalid/keys" "$AE" "$TMP/work/secret.txt"
-  [ "$status" -eq 0 ]
-  [[ "$stderr" == *"using cached"* ]]
-  [ "$(cat "$KEYS")" = "ssh-ed25519 AAAA cached" ]
+  assert_success
+  assert_stderr --partial "using cached"
+  assert_equal "$(cat "$KEYS")" "ssh-ed25519 AAAA cached"
   grep -q -- "-R $KEYS" "$CALLS"
   [ "$(find "$TMP" -maxdepth 1 -name 'keys.txt.*' | wc -l)" -eq 0 ]
 }
@@ -192,16 +195,16 @@ age_run()
   no_age_output
   run env PATH="$TMP/bin" AGE_KEYS_MAX_AGE_DAYS=week AGE_KEYSFILE="$KEYS" \
     "$AE" "$TMP/work/secret.txt"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"AGE_KEYS_MAX_AGE_DAYS"* ]]
+  assert_failure 1
+  assert_output --partial "AGE_KEYS_MAX_AGE_DAYS"
 }
 
 @test "ae: an interrupted keys download leaves no temp file" {
   no_age_output
   run env PATH="$TMP/bin" CURL_KILL=1 AGE_KEYSFILE="$KEYS" \
     AGE_KEYSSOURCE="https://example.invalid/keys" "$AE" "$TMP/work/secret.txt"
-  [ "$status" -ne 0 ]
-  [ ! -f "$KEYS" ]
+  assert_failure
+  assert_file_not_exists "$KEYS"
   [ "$(find "$TMP" -maxdepth 1 -name 'keys.txt.*' | wc -l)" -eq 0 ]
 }
 
@@ -209,8 +212,8 @@ age_run()
   no_age_output
   run env PATH="$TMP/bin" CURL_EMPTY=1 AGE_KEYSFILE="$KEYS" \
     AGE_KEYSSOURCE="https://example.invalid/keys" "$AE" "$TMP/work/secret.txt"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"Failed to fetch keys"* ]]
+  assert_failure 1
+  assert_output --partial "Failed to fetch keys"
 }
 
 @test "ae: an empty fetch leaves no keys file behind" {
@@ -220,7 +223,7 @@ age_run()
   no_age_output
   run env PATH="$TMP/bin" CURL_EMPTY=1 AGE_KEYSFILE="$KEYS" \
     AGE_KEYSSOURCE="https://example.invalid/keys" "$AE" "$TMP/work/secret.txt"
-  [ ! -f "$KEYS" ]
+  assert_file_not_exists "$KEYS"
 }
 
 @test "ae: an HTTP error body is not cached as the keys file" {
@@ -229,9 +232,9 @@ age_run()
   no_age_output
   run env PATH="$TMP/bin" CURL_BODY="Not Found" AGE_KEYSFILE="$KEYS" \
     AGE_KEYSSOURCE="https://example.invalid/keys" "$AE" "$TMP/work/secret.txt"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"Failed to fetch keys"* ]]
-  [ ! -f "$KEYS" ]
+  assert_failure 1
+  assert_output --partial "Failed to fetch keys"
+  assert_file_not_exists "$KEYS"
   [ "$(find "$TMP" -maxdepth 1 -name 'keys.txt.*' | wc -l)" -eq 0 ]
 }
 
@@ -244,55 +247,55 @@ age_run()
 @test "ae: refuses to overwrite an existing .age file" {
   printf 'ssh-ed25519 AAAA existing\n' > "$KEYS"
   age_run "$AE" "$TMP/work/secret.txt"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"already exists"* ]]
-  [ "$(cat "$TMP/work/secret.txt.age")" = "ENCRYPTED" ]
+  assert_failure 1
+  assert_output --partial "already exists"
+  assert_equal "$(cat "$TMP/work/secret.txt.age")" "ENCRYPTED"
   run ! grep -q '^age ' "$CALLS"
 }
 
 @test "ae: --force overwrites an existing .age file" {
   printf 'ssh-ed25519 AAAA existing\n' > "$KEYS"
   age_run "$AE" --force "$TMP/work/secret.txt"
-  [ "$status" -eq 0 ]
-  [ "$(cat "$TMP/work/secret.txt.age")" = "CIPHERTEXT" ]
+  assert_success
+  assert_equal "$(cat "$TMP/work/secret.txt.age")" "CIPHERTEXT"
 }
 
 @test "ad: never fetches keys" {
   no_plain_output
   age_run "$AD" "$TMP/work/secret.txt.age"
-  [ "$status" -eq 0 ]
+  assert_success
   run ! grep -q '^curl ' "$CALLS"
-  [ ! -f "$KEYS" ]
+  assert_file_not_exists "$KEYS"
 }
 
 @test "ad: a missing identity is an error" {
   no_plain_output
   run env PATH="$TMP/bin" AGE_IDENTITY="$TMP/no-such-key" \
     "$AD" "$TMP/work/secret.txt.age"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"AGE_IDENTITY"* ]]
+  assert_failure 1
+  assert_output --partial "AGE_IDENTITY"
 }
 
 @test "ae: errors go to stderr, not stdout" {
   run --separate-stderr env PATH="$TMP/bin" "$AE" "$TMP/work/missing.txt"
-  [ "$status" -eq 1 ]
-  [ -z "$output" ]
-  [[ "$stderr" == *"does not exist"* ]]
+  assert_failure 1
+  refute_output
+  assert_stderr --partial "does not exist"
 }
 
 @test "ad: errors go to stderr, not stdout" {
   run --separate-stderr env PATH="$TMP/bin" "$AD" "$TMP/work/missing.age"
-  [ "$status" -eq 1 ]
-  [ -z "$output" ]
-  [[ "$stderr" == *"does not exist"* ]]
+  assert_failure 1
+  refute_output
+  assert_stderr --partial "does not exist"
 }
 
 @test "ae: a failed encrypt keeps the existing .age file and leaves no temp" {
   printf 'ssh-ed25519 AAAA existing\n' > "$KEYS"
   run env PATH="$TMP/bin" AGE_FAIL=1 AGE_KEYSFILE="$KEYS" "$AE" -f "$TMP/work/secret.txt"
-  [ "$status" -eq 1 ]
+  assert_failure 1
   grep -q '^age ' "$CALLS"
-  [ "$(cat "$TMP/work/secret.txt.age")" = "ENCRYPTED" ]
+  assert_equal "$(cat "$TMP/work/secret.txt.age")" "ENCRYPTED"
   [ "$(find "$TMP/work" -name 'tmp.*' | wc -l)" -eq 0 ]
 }
 
@@ -300,9 +303,9 @@ age_run()
   no_age_output
   printf 'ssh-ed25519 AAAA existing\n' > "$KEYS"
   age_run "$AE" "$TMP/work/secret.txt"
-  [ "$status" -eq 0 ]
-  [ -f "$TMP/work/secret.txt.age" ]
-  [[ "$output" == *"encrypted successfully"* ]]
+  assert_success
+  assert_file_exists "$TMP/work/secret.txt.age"
+  assert_output --partial "encrypted successfully"
 }
 
 @test "ae: passes the keys file to age as the recipients list" {
@@ -316,9 +319,9 @@ age_run()
   printf 'ssh-ed25519 AAAA existing\n' > "$KEYS"
   no_plain_output
   age_run "$AD" "$TMP/work/secret.txt.age"
-  [ "$status" -eq 0 ]
-  [ -f "$TMP/work/secret.txt" ]
-  [[ "$output" == *"decrypted successfully"* ]]
+  assert_success
+  assert_file_exists "$TMP/work/secret.txt"
+  assert_output --partial "decrypted successfully"
 }
 
 @test "ad: passes the private key, not the keys file, to age as the identity" {
@@ -331,16 +334,16 @@ age_run()
   # The plaintext may hold edits newer than the ciphertext.
   printf 'NEWER EDITS\n' > "$TMP/work/secret.txt"
   age_run "$AD" "$TMP/work/secret.txt.age"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"already exists"* ]]
-  [ "$(cat "$TMP/work/secret.txt")" = "NEWER EDITS" ]
+  assert_failure 1
+  assert_output --partial "already exists"
+  assert_equal "$(cat "$TMP/work/secret.txt")" "NEWER EDITS"
   run ! grep -q '^age ' "$CALLS"
 }
 
 @test "ad: --force overwrites an existing plaintext" {
   age_run "$AD" "$TMP/work/secret.txt.age" --force
-  [ "$status" -eq 0 ]
-  [ "$(cat "$TMP/work/secret.txt")" = "CIPHERTEXT" ]
+  assert_success
+  assert_equal "$(cat "$TMP/work/secret.txt")" "CIPHERTEXT"
 }
 
 @test "ad: refuses a file without the .age suffix, even with --force" {
@@ -348,9 +351,9 @@ age_run()
   # by its own plaintext.
   printf 'ENCRYPTED\n' > "$TMP/work/sealed"
   age_run "$AD" -f "$TMP/work/sealed"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"no .age suffix"* ]]
-  [ "$(cat "$TMP/work/sealed")" = "ENCRYPTED" ]
+  assert_failure 1
+  assert_output --partial "no .age suffix"
+  assert_equal "$(cat "$TMP/work/sealed")" "ENCRYPTED"
 }
 
 @test "ad: a failed decrypt does not overwrite the target" {
@@ -360,16 +363,16 @@ age_run()
   printf 'ORIGINAL\n' > "$TMP/work/secret.txt"
   run env PATH="$TMP/bin" AGE_FAIL=1 AGE_IDENTITY="$IDENTITY" \
     "$AD" --force "$TMP/work/secret.txt.age"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"Failed to decrypt"* ]]
-  [ "$(cat "$TMP/work/secret.txt")" = "ORIGINAL" ]
+  assert_failure 1
+  assert_output --partial "Failed to decrypt"
+  assert_equal "$(cat "$TMP/work/secret.txt")" "ORIGINAL"
 }
 
 @test "ad: a failed decrypt leaves no temp file behind" {
   no_plain_output
   run env PATH="$TMP/bin" AGE_FAIL=1 AGE_IDENTITY="$IDENTITY" \
     "$AD" "$TMP/work/secret.txt.age"
-  [ "$status" -eq 1 ]
+  assert_failure 1
   grep -q '^age ' "$CALLS"
   [ "$(find "$TMP/work" -name 'tmp.*' | wc -l)" -eq 0 ]
 }
@@ -388,21 +391,21 @@ real_keypair()
 @test "ae + ad: round trip with real age and an SSH key pair" {
   real_keypair
   run env AGE_KEYSFILE="$KEYS" "$AE" "$TMP/work/secret.txt"
-  [ "$status" -eq 0 ]
+  assert_success
   rm "$TMP/work/secret.txt"
   run env AGE_IDENTITY="$TMP/rt_key" "$AD" "$TMP/work/secret.txt.age"
-  [ "$status" -eq 0 ]
-  [ "$(cat "$TMP/work/secret.txt")" = "plaintext" ]
+  assert_success
+  assert_equal "$(cat "$TMP/work/secret.txt")" "plaintext"
 }
 
 @test "a e + a d: round trip with real age exits 0 both ways" {
   real_keypair
   run env AGE_KEYSFILE="$KEYS" AGE_LOGFILE="$TMP/a.log" "$A" e "$TMP/work/secret.txt"
-  [ "$status" -eq 0 ]
+  assert_success
   rm "$TMP/work/secret.txt"
   run env AGE_IDENTITY="$TMP/rt_key" AGE_LOGFILE="$TMP/a.log" "$A" d "$TMP/work/secret.txt.age"
-  [ "$status" -eq 0 ]
-  [ "$(cat "$TMP/work/secret.txt")" = "plaintext" ]
+  assert_success
+  assert_equal "$(cat "$TMP/work/secret.txt")" "plaintext"
   [ "$(find "$TMP/work" -name 'tmp.*' | wc -l)" -eq 0 ]
 }
 
@@ -411,8 +414,8 @@ real_keypair()
   run env PATH="$TMP/bin" CURL_BODY="Not Found" AGE_KEYSFILE="$KEYS" \
     AGE_LOGFILE="$TMP/a.log" AGE_KEYSSOURCE="https://example.invalid/keys" \
     "$A" e "$TMP/work/secret.txt"
-  [ "$status" -eq 1 ]
-  [ ! -f "$KEYS" ]
+  assert_failure 1
+  assert_file_not_exists "$KEYS"
 }
 
 a_run()
@@ -426,15 +429,15 @@ a_run()
   no_age_output
   stale_keys
   a_run
-  [ "$status" -eq 0 ]
-  [ "$(cat "$KEYS")" = "ssh-ed25519 AAAA fake" ]
+  assert_success
+  assert_equal "$(cat "$KEYS")" "ssh-ed25519 AAAA fake"
 }
 
 @test "a: keeps fresh keys without fetching" {
   no_age_output
   printf 'ssh-ed25519 AAAA existing\n' > "$KEYS"
   a_run
-  [ "$status" -eq 0 ]
+  assert_success
   run ! grep -q '^curl ' "$CALLS"
 }
 
@@ -442,9 +445,9 @@ a_run()
   no_age_output
   stale_keys
   a_run CURL_FAIL=1
-  [ "$status" -eq 0 ]
-  [[ "$stderr" == *"using cached"* ]]
-  [ "$(cat "$KEYS")" = "ssh-ed25519 AAAA cached" ]
+  assert_success
+  assert_stderr --partial "using cached"
+  assert_equal "$(cat "$KEYS")" "ssh-ed25519 AAAA cached"
   [ "$(find "$TMP" -maxdepth 1 -name 'keys.txt.*' | wc -l)" -eq 0 ]
 }
 
@@ -456,16 +459,16 @@ a_run()
   stale_keys
   run env PATH="$TMP/bin" CURL_FAIL=1 AGE_KEYSFILE="$KEYS" AGE_LOGFILE="$TMP/a.log" \
     AGE_KEYSSOURCE="https://example.invalid/keys" "$A" e "$TMP/work/dir"
-  [ "$status" -eq 0 ]
+  assert_success
   [ "$(grep -c '^curl ' "$CALLS")" -eq 1 ]
-  [ -f "$TMP/work/dir/two.txt.age" ]
+  assert_file_exists "$TMP/work/dir/two.txt.age"
 }
 
 @test "a: an interrupted keys download leaves no temp file" {
   no_age_output
   a_run CURL_KILL=1
-  [ "$status" -ne 0 ]
-  [ ! -f "$KEYS" ]
+  assert_failure
+  assert_file_not_exists "$KEYS"
   [ "$(find "$TMP" -maxdepth 1 -name 'keys.txt.*' | wc -l)" -eq 0 ]
 }
 
@@ -481,53 +484,53 @@ a_args()
 @test "a: --delete removes the original after encrypting" {
   no_age_output
   a_args --delete e "$TMP/work/secret.txt"
-  [ "$status" -eq 0 ]
-  [ ! -e "$TMP/work/secret.txt" ]
-  [ "$(cat "$TMP/work/secret.txt.age")" = "CIPHERTEXT" ]
+  assert_success
+  assert_not_exists "$TMP/work/secret.txt"
+  assert_equal "$(cat "$TMP/work/secret.txt.age")" "CIPHERTEXT"
 }
 
 @test "a: --delete removes the .age file after decrypting" {
   no_plain_output
   a_args --delete d "$TMP/work/secret.txt.age"
-  [ "$status" -eq 0 ]
-  [ ! -e "$TMP/work/secret.txt.age" ]
-  [ -f "$TMP/work/secret.txt" ]
+  assert_success
+  assert_not_exists "$TMP/work/secret.txt.age"
+  assert_file_exists "$TMP/work/secret.txt"
 }
 
 @test "a: refuses to overwrite an existing .age file, on stderr" {
   a_args e "$TMP/work/secret.txt"
-  [ "$status" -eq 1 ]
-  [ -z "$output" ]
-  [[ "$stderr" == *"already exists"* ]]
-  [ "$(cat "$TMP/work/secret.txt.age")" = "ENCRYPTED" ]
+  assert_failure 1
+  refute_output
+  assert_stderr --partial "already exists"
+  assert_equal "$(cat "$TMP/work/secret.txt.age")" "ENCRYPTED"
   run ! grep -q '^age ' "$CALLS"
 }
 
 @test "a: -f overwrites an existing .age file" {
   a_args -f e "$TMP/work/secret.txt"
-  [ "$status" -eq 0 ]
-  [ "$(cat "$TMP/work/secret.txt.age")" = "CIPHERTEXT" ]
+  assert_success
+  assert_equal "$(cat "$TMP/work/secret.txt.age")" "CIPHERTEXT"
 }
 
 @test "a: --force after the target overwrites too" {
   a_args e "$TMP/work/secret.txt" --force
-  [ "$status" -eq 0 ]
-  [ "$(cat "$TMP/work/secret.txt.age")" = "CIPHERTEXT" ]
+  assert_success
+  assert_equal "$(cat "$TMP/work/secret.txt.age")" "CIPHERTEXT"
 }
 
 @test "a: -v prints progress on stdout" {
   no_age_output
   a_args -v e "$TMP/work/secret.txt"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"File encrypted successfully"* ]]
+  assert_success
+  assert_output --partial "File encrypted successfully"
 }
 
 @test "a: without -v a success prints nothing" {
   no_age_output
   a_args e "$TMP/work/secret.txt"
-  [ "$status" -eq 0 ]
-  [ -z "$output" ]
-  [ -z "$stderr" ]
+  assert_success
+  refute_output
+  refute_stderr
 }
 
 @test "a: a directory encrypt continues past a failed file" {
@@ -537,11 +540,11 @@ a_args()
   printf 'two\n' > "$TMP/work/dir/b2"
   printf 'three\n' > "$TMP/work/dir/c3"
   a_args e "$TMP/work/dir"
-  [ "$status" -eq 1 ]
-  [ -f "$TMP/work/dir/b2.age" ]
-  [ -f "$TMP/work/dir/c3.age" ]
-  [ "$(cat "$TMP/work/dir/a1.age")" = "OLD" ]
-  [[ "$stderr" == *"1 file(s) failed"* ]]
+  assert_failure 1
+  assert_file_exists "$TMP/work/dir/b2.age"
+  assert_file_exists "$TMP/work/dir/c3.age"
+  assert_equal "$(cat "$TMP/work/dir/a1.age")" "OLD"
+  assert_stderr --partial "1 file(s) failed"
 }
 
 # Only the first target was read, so a glob such as `ae *.txt` encrypted one
@@ -550,18 +553,18 @@ a_args()
   printf 'one\n' > "$TMP/work/m1.txt"
   printf 'two\n' > "$TMP/work/m2.txt"
   a_args e "$TMP/work/m1.txt" "$TMP/work/m2.txt"
-  [ "$status" -eq 0 ]
-  [ -f "$TMP/work/m1.txt.age" ]
-  [ -f "$TMP/work/m2.txt.age" ]
+  assert_success
+  assert_file_exists "$TMP/work/m1.txt.age"
+  assert_file_exists "$TMP/work/m2.txt.age"
 }
 
 @test "a: a bad target among several fails the run but the rest still run" {
   printf 'one\n' > "$TMP/work/m1.txt"
   a_args e "$TMP/work/no-such-file" "$TMP/work/m1.txt"
-  [ "$status" -eq 1 ]
-  [ -f "$TMP/work/m1.txt.age" ]
-  [[ "$stderr" == *"does not exist"* ]]
-  [[ "$stderr" == *"1 of the given targets failed"* ]]
+  assert_failure 1
+  assert_file_exists "$TMP/work/m1.txt.age"
+  assert_stderr --partial "does not exist"
+  assert_stderr --partial "1 of the given targets failed"
 }
 
 @test "ae: a glob of several files encrypts each one" {
@@ -569,9 +572,9 @@ a_args()
   printf 'one\n' > "$TMP/work/g1.txt"
   printf 'two\n' > "$TMP/work/g2.txt"
   age_run "$AE" "$TMP/work/g1.txt" "$TMP/work/g2.txt"
-  [ "$status" -eq 0 ]
-  [ -f "$TMP/work/g1.txt.age" ]
-  [ -f "$TMP/work/g2.txt.age" ]
+  assert_success
+  assert_file_exists "$TMP/work/g1.txt.age"
+  assert_file_exists "$TMP/work/g2.txt.age"
 }
 
 # The actions run under `action || FAILED=…`, where errexit is off: a failed
@@ -585,10 +588,10 @@ a_args()
     "$TMP/work/secret.txt" "$real_rm" > "$TMP/bin/rm"
   chmod +x "$TMP/bin/rm"
   a_args --delete e "$TMP/work/secret.txt"
-  [ "$status" -eq 1 ]
-  [ -f "$TMP/work/secret.txt.age" ]
-  [ -f "$TMP/work/secret.txt" ]
-  [[ "$stderr" == *"could not delete"* ]]
+  assert_failure 1
+  assert_file_exists "$TMP/work/secret.txt.age"
+  assert_file_exists "$TMP/work/secret.txt"
+  assert_stderr --partial "could not delete"
 }
 
 # A failed install of refreshed keys logged "Keys file fetched" and went on;
@@ -603,12 +606,12 @@ a_args()
   chmod +x "$TMP/bin/mv"
   rm -f "$TMP/work/secret.txt.age"
   age_run "$AE" "$TMP/work/secret.txt"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"Could not install refreshed keys"* ]]
-  [[ "$output" != *"Keys file fetched"* ]]
-  [ "$(cat "$KEYS")" = "ssh-ed25519 AAAA cached" ]
+  assert_success
+  assert_output --partial "Could not install refreshed keys"
+  refute_output --partial "Keys file fetched"
+  assert_equal "$(cat "$KEYS")" "ssh-ed25519 AAAA cached"
   run ls "$TMP"
-  [[ "$output" != *"keys.txt."* ]]
+  refute_output --partial "keys.txt."
 }
 
 # The prefix check let `ssh-ed25519 invalid` replace a good cache; age 1.3.2+
@@ -617,10 +620,10 @@ a_args()
   stale_keys
   rm -f "$TMP/work/secret.txt.age"
   CURL_BODY='ssh-ed25519 invalid' age_run "$AE" "$TMP/work/secret.txt"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"Failed to refresh keys"* ]]
-  [ "$(cat "$KEYS")" = "ssh-ed25519 AAAA cached" ]
-  [ -f "$TMP/work/secret.txt.age" ]
+  assert_success
+  assert_output --partial "Failed to refresh keys"
+  assert_equal "$(cat "$KEYS")" "ssh-ed25519 AAAA cached"
+  assert_file_exists "$TMP/work/secret.txt.age"
 }
 
 # nullglob turned an unreadable directory into an empty one, so a recursive
@@ -633,9 +636,9 @@ a_args()
   chmod 000 "$TMP/work/tree/locked"
   a_args e "$TMP/work/tree"
   chmod 700 "$TMP/work/tree/locked"
-  [ "$status" -eq 1 ]
-  [ -f "$TMP/work/tree/a1.age" ]
-  [[ "$stderr" == *"Cannot read directory"* ]]
+  assert_failure 1
+  assert_file_exists "$TMP/work/tree/a1.age"
+  assert_stderr --partial "Cannot read directory"
 }
 
 # [[ -d ]] follows symlinks, so recursion left the tree: --delete removed
@@ -647,11 +650,11 @@ a_args()
   ln -s "$TMP/outside" "$TMP/work/tree/link"
   ln -s "$TMP/work/tree" "$TMP/work/tree/loop"
   a_args --delete e "$TMP/work/tree"
-  [ "$status" -eq 0 ]
-  [ -f "$TMP/work/tree/a1.age" ]
-  [ -f "$TMP/outside/o1" ]
-  [ ! -e "$TMP/outside/o1.age" ]
-  [[ "$stderr" == *"symlinked directory"* ]]
+  assert_success
+  assert_file_exists "$TMP/work/tree/a1.age"
+  assert_file_exists "$TMP/outside/o1"
+  assert_not_exists "$TMP/outside/o1.age"
+  assert_stderr --partial "symlinked directory"
 }
 
 @test "a: a symlinked directory named as the target is still processed" {
@@ -659,27 +662,27 @@ a_args()
   printf 'out\n' > "$TMP/outside/o1"
   ln -s "$TMP/outside" "$TMP/work/link"
   a_args e "$TMP/work/link"
-  [ "$status" -eq 0 ]
-  [ -f "$TMP/outside/o1.age" ]
+  assert_success
+  assert_file_exists "$TMP/outside/o1.age"
 }
 
 @test "a: -f never moves the output into a directory of that name" {
   rm "$TMP/work/secret.txt.age"
   mkdir "$TMP/work/secret.txt.age"
   a_args -f e "$TMP/work/secret.txt"
-  [ "$status" -eq 1 ]
-  [[ "$stderr" == *"is a directory"* ]]
+  assert_failure 1
+  assert_stderr --partial "is a directory"
   [ "$(find "$TMP/work/secret.txt.age" -type f | wc -l)" -eq 0 ]
-  [ -f "$TMP/work/secret.txt" ]
+  assert_file_exists "$TMP/work/secret.txt"
 }
 
 @test "a: -f decrypt never moves the plaintext into a directory" {
   rm "$TMP/work/secret.txt"
   mkdir "$TMP/work/secret.txt"
   a_args -f --delete d "$TMP/work/secret.txt.age"
-  [ "$status" -eq 1 ]
+  assert_failure 1
   [ "$(find "$TMP/work/secret.txt" -type f | wc -l)" -eq 0 ]
-  [ -f "$TMP/work/secret.txt.age" ]
+  assert_file_exists "$TMP/work/secret.txt.age"
 }
 
 @test "a: a directory decrypt recurses like the encrypt" {
@@ -688,14 +691,14 @@ a_args()
   printf 'ENCRYPTED\n' > "$TMP/work/sub/deeper/n.txt.age"
   printf 'plain\n' > "$TMP/work/sub/notes.txt"
   a_args d "$TMP/work"
-  [ "$status" -eq 0 ]
-  [ -f "$TMP/work/secret.txt" ]
-  [ -f "$TMP/work/sub/deeper/n.txt" ]
-  [ "$(cat "$TMP/work/sub/notes.txt")" = "plain" ]
+  assert_success
+  assert_file_exists "$TMP/work/secret.txt"
+  assert_file_exists "$TMP/work/sub/deeper/n.txt"
+  assert_equal "$(cat "$TMP/work/sub/notes.txt")" "plain"
 }
 
 @test "a: a target that does not exist is an error" {
   a_args e "$TMP/work/missing.txt"
-  [ "$status" -eq 1 ]
-  [[ "$stderr" == *"does not exist"* ]]
+  assert_failure 1
+  assert_stderr --partial "does not exist"
 }

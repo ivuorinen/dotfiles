@@ -5,11 +5,16 @@
 # a counter file so the command genuinely fails a fixed number of times before
 # succeeding, and --sleep 0 keeps the suite fast.
 
+# bats file_tags=bin
+
 setup()
 {
+  load 'test_helper/common'
+  common_setup
   UNTIL_SUCCESS="$BATS_TEST_DIRNAME/../local/bin/x-until-success"
   UNTIL_ERROR="$BATS_TEST_DIRNAME/../local/bin/x-until-error"
-  TMP="$(mktemp -d)"
+  TMP="$BATS_TEST_TMPDIR/tmp"
+  mkdir -p "$TMP"
   # Fails until the counter reaches $1, then succeeds.
   cat > "$TMP/flaky" << 'STUB'
 #!/usr/bin/env bash
@@ -22,60 +27,55 @@ STUB
   printf '0' > "$TMP/count"
 }
 
-teardown()
-{
-  rm -rf "$TMP"
-}
-
 @test "x-until-success: runs the command once when it succeeds immediately" {
   run "$UNTIL_SUCCESS" --sleep 0 "$TMP/flaky" "$TMP/count" 1
-  [ "$status" -eq 0 ]
+  assert_success
   [ "$(cat "$TMP/count")" -eq 1 ]
 }
 
 @test "x-until-success: retries until the command succeeds" {
   run "$UNTIL_SUCCESS" --sleep 0 "$TMP/flaky" "$TMP/count" 3
-  [ "$status" -eq 0 ]
+  assert_success
   [ "$(cat "$TMP/count")" -eq 3 ]
 }
 
 @test "x-until-success: always runs at least once" {
   run "$UNTIL_SUCCESS" --sleep 0 true
-  [ "$status" -eq 0 ]
+  assert_success
 }
 
 @test "x-until-success: --help exits 0" {
   run "$UNTIL_SUCCESS" --help
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"Usage:"* ]]
+  assert_success
+  assert_output --partial "Usage:"
 }
 
 @test "x-until-success: no command is an error" {
   run "$UNTIL_SUCCESS"
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"No command specified"* ]]
+  assert_failure
+  assert_output --partial "No command specified"
 }
 
 @test "x-until-success: --sleep rejects a non-numeric argument" {
   run "$UNTIL_SUCCESS" --sleep abc true
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"numeric"* ]]
+  assert_failure 1
+  assert_output --partial "numeric"
 }
 
 @test "x-until-success: an unknown option is rejected" {
   run "$UNTIL_SUCCESS" --bogus true
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"Unknown option"* ]]
+  assert_failure
+  assert_output --partial "Unknown option"
 }
 
 @test "x-until-success: -- stops option parsing" {
   run "$UNTIL_SUCCESS" --sleep 0 -- true
-  [ "$status" -eq 0 ]
+  assert_success
 }
 
 @test "x-until-error: runs once when the command fails immediately" {
   run "$UNTIL_ERROR" --sleep 0 false
-  [ "$status" -ne 0 ]
+  assert_failure
 }
 
 @test "x-until-error: retries while the command keeps succeeding" {
@@ -89,22 +89,22 @@ n=$((n + 1)); printf '%s' "$n" > "$count_file"
 STUB
   chmod +x "$TMP/flip"
   run "$UNTIL_ERROR" --sleep 0 "$TMP/flip" "$TMP/count"
-  [ "$status" -ne 0 ]
+  assert_failure
   [ "$(cat "$TMP/count")" -eq 3 ]
 }
 
 @test "x-until-error: --help exits 0" {
   run "$UNTIL_ERROR" --help
-  [ "$status" -eq 0 ]
+  assert_success
 }
 
 @test "both scripts parse as POSIX sh, not bash" {
   # .claude/rules/posix-scripts.md: these must stay dash-clean.
   if command -v dash > /dev/null 2>&1; then
     run dash -n "$UNTIL_SUCCESS"
-    [ "$status" -eq 0 ]
+    assert_success
     run dash -n "$UNTIL_ERROR"
-    [ "$status" -eq 0 ]
+    assert_success
   else
     skip "dash not installed"
   fi

@@ -5,10 +5,14 @@
 # only reachable with a fixed clock, and the real script calls wttr.in and
 # ipinfo.io, which a test must never do.
 
+# bats file_tags=bin
+
 setup()
 {
+  load 'test_helper/common'
+  common_setup
   BANNER="$BATS_TEST_DIRNAME/../local/bin/x-welcome-banner"
-  TMP="$(mktemp -d)"
+  TMP="$BATS_TEST_TMPDIR/tmp"
   mkdir -p "$TMP/bin"
   CALLS="$TMP/calls"
   : > "$CALLS"
@@ -34,11 +38,6 @@ STUB
   # the plain-text fallbacks are what gets exercised.
 }
 
-teardown()
-{
-  rm -rf "$TMP"
-}
-
 banner()
 {
   run env PATH="$TMP/bin" USER=tester FAKE_HOUR="$1" "$BANNER"
@@ -46,46 +45,46 @@ banner()
 
 @test "welcome-banner: greets the user by name" {
   banner 09
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"tester"* ]]
+  assert_success
+  assert_output --partial "tester"
 }
 
 @test "welcome-banner: says good morning before noon" {
   banner 09
-  [[ "$output" == *"Good morning"* ]]
+  assert_output --partial "Good morning"
 }
 
 @test "welcome-banner: says good afternoon between noon and six" {
   banner 14
-  [[ "$output" == *"Good afternoon"* ]]
+  assert_output --partial "Good afternoon"
 }
 
 @test "welcome-banner: says good evening between six and ten" {
   banner 19
-  [[ "$output" == *"Good evening"* ]]
+  assert_output --partial "Good evening"
 }
 
 @test "welcome-banner: says good night late" {
   banner 23
-  [[ "$output" == *"Good Night"* ]]
+  assert_output --partial "Good Night"
 }
 
 @test "welcome-banner: says good night in the small hours" {
   # The hour comparison is numeric, so a leading zero must not be read as
   # octal — '03' would be a syntax error under the wrong test operator.
   banner 03
-  [[ "$output" == *"Good Night"* ]]
+  assert_output --partial "Good Night"
 }
 
 @test "welcome-banner: noon is afternoon, not morning" {
   banner 12
-  [[ "$output" == *"Good afternoon"* ]]
+  assert_output --partial "Good afternoon"
 }
 
 @test "welcome-banner: prints the today section" {
   banner 09
-  [[ "$output" == *"Today"* ]]
-  [[ "$output" == *"FAKE DATE LINE"* ]]
+  assert_output --partial "Today"
+  assert_output --partial "FAKE DATE LINE"
 }
 
 @test "welcome-banner: asks the weather service with a timeout" {
@@ -97,6 +96,6 @@ banner()
 
 @test "welcome-banner: falls back to plain text without figlet" {
   banner 09
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"Good morning tester!"* ]]
+  assert_success
+  assert_output --partial "Good morning tester!"
 }

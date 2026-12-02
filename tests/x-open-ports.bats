@@ -5,10 +5,14 @@
 # and formatting rather than whatever happens to be listening on the host —
 # which would make the suite depend on the machine running it.
 
+# bats file_tags=bin
+
 setup()
 {
+  load 'test_helper/common'
+  common_setup
   PORTS="$BATS_TEST_DIRNAME/../local/bin/x-open-ports"
-  TMP="$(mktemp -d)"
+  TMP="$BATS_TEST_TMPDIR/tmp"
   mkdir -p "$TMP/bin"
   # The JSON path additionally uses cut; a missing entry here surfaces as a
   # bare exit 127 rather than a useful failure.
@@ -26,11 +30,6 @@ STUB
   chmod +x "$TMP/bin/lsof"
 }
 
-teardown()
-{
-  rm -rf "$TMP"
-}
-
 ports()
 {
   run env PATH="$TMP/bin" "$PORTS" "$@"
@@ -38,55 +37,55 @@ ports()
 
 @test "x-open-ports: --help exits 0 and documents both formats" {
   ports --help
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"--json"* ]]
-  [[ "$output" == *"Usage:"* ]]
+  assert_success
+  assert_output --partial -- "--json"
+  assert_output --partial "Usage:"
 }
 
 @test "x-open-ports: prints a markdown table by default" {
   ports
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"| User"* ]]
-  [[ "$output" == *"|---"* ]]
+  assert_success
+  assert_output --partial "| User"
+  assert_output --partial "|---"
 }
 
 @test "x-open-ports: extracts the port from the address column" {
   ports
-  [[ "$output" == *"22"* ]]
-  [[ "$output" == *"8080"* ]]
+  assert_output --partial "22"
+  assert_output --partial "8080"
 }
 
 @test "x-open-ports: reports the listening command" {
   ports
-  [[ "$output" == *"sshd"* ]]
-  [[ "$output" == *"nginx"* ]]
+  assert_output --partial "sshd"
+  assert_output --partial "nginx"
 }
 
 @test "x-open-ports: reports the owning user" {
   ports
-  [[ "$output" == *"root"* ]]
-  [[ "$output" == *"www-data"* ]]
+  assert_output --partial "root"
+  assert_output --partial "www-data"
 }
 
 @test "x-open-ports: does not emit the lsof header row as data" {
   ports
-  [[ "$output" != *"SIZE/OFF"* ]]
-  [[ "$output" != *"COMMAND PID USER"* ]]
+  refute_output --partial "SIZE/OFF"
+  refute_output --partial "COMMAND PID USER"
 }
 
 @test "x-open-ports: --json produces parseable JSON" {
   ports --json
-  [ "$status" -eq 0 ]
+  assert_success
   printf '%s' "$output" | python3 -c 'import json,sys; json.load(sys.stdin)'
 }
 
 @test "x-open-ports: --json carries the same ports as the table" {
   ports --json
-  [[ "$output" == *"22"* ]]
-  [[ "$output" == *"8080"* ]]
+  assert_output --partial "22"
+  assert_output --partial "8080"
 }
 
 @test "x-open-ports: an unknown option is rejected" {
   ports --definitely-not-an-option
-  [ "$status" -ne 0 ]
+  assert_failure
 }

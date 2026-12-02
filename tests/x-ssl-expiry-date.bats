@@ -6,10 +6,14 @@
 # this week. date is left real — the GNU/BSD parsing fallback is part of what
 # is under test.
 
+# bats file_tags=bin
+
 setup()
 {
+  load 'test_helper/common'
+  common_setup
   SSLX="$BATS_TEST_DIRNAME/../local/bin/x-ssl-expiry-date"
-  TMP="$(mktemp -d)"
+  TMP="$BATS_TEST_TMPDIR/tmp"
   mkdir -p "$TMP/bin"
   CALLS="$TMP/calls"
   : > "$CALLS"
@@ -33,11 +37,6 @@ STUB
   chmod +x "$TMP/bin/openssl"
 }
 
-teardown()
-{
-  rm -rf "$TMP"
-}
-
 sslx()
 {
   run env PATH="$TMP/bin" "$SSLX" "$@"
@@ -45,21 +44,21 @@ sslx()
 
 @test "ssl-expiry: no argument prints usage" {
   sslx
-  [[ "$output" == *"Usage:"* ]]
-  [[ "$output" == *"domain1.org"* ]]
+  assert_output --partial "Usage:"
+  assert_output --partial "domain1.org"
 }
 
 @test "ssl-expiry: -h prints usage" {
   sslx -h
-  [[ "$output" == *"Usage:"* ]]
+  assert_output --partial "Usage:"
 }
 
 @test "ssl-expiry: reports the expiry date and remaining days" {
   sslx example.com
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"example.com"* ]]
-  [[ "$output" == *"Expires: Mar 14 12:00:00 2030 GMT"* ]]
-  [[ "$output" == *"Days:"* ]]
+  assert_success
+  assert_output --partial "example.com"
+  assert_output --partial "Expires: Mar 14 12:00:00 2030 GMT"
+  assert_output --partial "Days:"
 }
 
 @test "ssl-expiry: the day count is positive for a future certificate" {
@@ -70,8 +69,8 @@ sslx()
 
 @test "ssl-expiry: -d prints just the host and the day count" {
   sslx -d example.com
-  [[ "$output" =~ ^example\.com:\ [0-9]+$ ]]
-  [[ "$output" != *"Expires"* ]]
+  assert_output --regexp '^example\.com: [0-9]+$'
+  refute_output --partial "Expires"
 }
 
 @test "ssl-expiry: connects to port 443 by default" {
@@ -86,14 +85,14 @@ sslx()
 
 @test "ssl-expiry: an unreachable host exits 3 and says which URL failed" {
   run env PATH="$TMP/bin" SSL_UNREACHABLE=1 "$SSLX" example.com
-  [ "$status" -eq 3 ]
-  [[ "$output" == *"Failed to get cert from https://example.com:443/"* ]]
+  assert_failure 3
+  assert_output --partial "Failed to get cert from https://example.com:443/"
 }
 
 @test "ssl-expiry: checks every domain given" {
   sslx example.com example.org
-  [[ "$output" == *"example.com"* ]]
-  [[ "$output" == *"example.org"* ]]
+  assert_output --partial "example.com"
+  assert_output --partial "example.org"
   grep -q 'connect example.org:443' "$CALLS"
 }
 
@@ -102,6 +101,6 @@ sslx()
   # Pointing TMPDIR at an empty directory makes the leftover check exact.
   mkdir -p "$TMP/tmpdir"
   run env PATH="$TMP/bin" TMPDIR="$TMP/tmpdir" "$SSLX" example.com
-  [ "$status" -eq 0 ]
+  assert_success
   [ -z "$(ls -A "$TMP/tmpdir")" ]
 }

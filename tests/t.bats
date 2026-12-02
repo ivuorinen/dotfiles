@@ -1,5 +1,7 @@
 #!/usr/bin/env bats
 
+# bats file_tags=bin
+
 bats_require_minimum_version 1.5.0
 
 # t turns a directory or an existing session name into a tmux session. The
@@ -8,8 +10,10 @@ bats_require_minimum_version 1.5.0
 
 setup()
 {
+  load 'test_helper/common'
+  common_setup
   T="$BATS_TEST_DIRNAME/../local/bin/t"
-  TMP="$(mktemp -d)"
+  TMP="$BATS_TEST_TMPDIR/tmp"
   mkdir -p "$TMP/bin" "$TMP/code/my.project"
   CALLS="$TMP/calls"
   : > "$CALLS"
@@ -30,11 +34,6 @@ STUB
   chmod +x "$TMP/bin/tmux" "$TMP/bin/fzf"
 }
 
-teardown()
-{
-  rm -rf "$TMP"
-}
-
 t_run()
 {
   run env -u TMUX PATH="$TMP/bin" T_ROOT="$TMP/code" "$T" "$@"
@@ -42,41 +41,41 @@ t_run()
 
 @test "t: refuses a T_ROOT that does not exist, and names it" {
   run env PATH="$TMP/bin" T_ROOT="$TMP/nope" "$T" "$TMP/code"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"$TMP/nope"* ]]
-  [[ "$output" == *"does not exist"* ]]
+  assert_failure 1
+  assert_output --partial "$TMP/nope"
+  assert_output --partial "does not exist"
 }
 
 @test "t: the T_ROOT error goes to stderr" {
   run env PATH="$TMP/bin" T_ROOT="$TMP/nope" bash -c "'$T' x 2>/dev/null"
-  [[ "$output" != *"does not exist"* ]]
+  refute_output --partial "does not exist"
 }
 
 @test "t: requires tmux" {
   rm "$TMP/bin/tmux"
   t_run "$TMP/code/my.project"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"tmux is not installed"* ]]
+  assert_failure 1
+  assert_output --partial "tmux is not installed"
 }
 
 @test "t: requires a picker even when a selection is passed" {
   # check_dependencies runs before the argument is looked at.
   rm "$TMP/bin/fzf"
   t_run "$TMP/code/my.project"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"Neither tv nor fzf"* ]]
+  assert_failure 1
+  assert_output --partial "Neither tv nor fzf"
 }
 
 @test "t: rejects a header line as a selection" {
   t_run "# Sessions"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"Header selected"* ]]
+  assert_failure 1
+  assert_output --partial "Header selected"
 }
 
 @test "t: rejects an empty selection" {
   t_run ""
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"No directory or session selected"* ]]
+  assert_failure 1
+  assert_output --partial "No directory or session selected"
 }
 
 @test "t: a header line never reaches tmux" {

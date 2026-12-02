@@ -10,10 +10,14 @@
 # /etc/udev/hwdb.d and triggers udev, which is not something a test suite
 # should do to the machine running it.
 
+# bats file_tags=bin
+
 setup()
 {
+  load 'test_helper/common'
+  common_setup
   UHK="$BATS_TEST_DIRNAME/../local/bin/x-apply-uhk-layout"
-  TMP="$(mktemp -d)"
+  TMP="$BATS_TEST_TMPDIR/tmp"
   mkdir -p "$TMP/bin" "$TMP/dotfiles/local/bin" "$TMP/dotfiles/config/udev"
   SUDO_CALLS="$TMP/sudo-calls"
   : > "$SUDO_CALLS"
@@ -26,14 +30,9 @@ STUB
   cp "$BATS_TEST_DIRNAME/../local/bin/msgr" "$TMP/dotfiles/local/bin/msgr"
 }
 
-teardown()
-{
-  rm -rf "$TMP"
-}
-
 @test "x-apply-uhk-layout: refuses when the hwdb rule is missing" {
   run env PATH="$TMP/bin:$PATH" DOTFILES="$TMP/dotfiles" "$UHK"
-  [ "$status" -eq 1 ]
+  assert_failure 1
 }
 
 @test "x-apply-uhk-layout: works without msgr installed on PATH" {
@@ -45,27 +44,27 @@ teardown()
     ln -sf "$(command -v "$tool")" "$TMP/bin/$tool"
   done
   run env PATH="$TMP/bin" DOTFILES="$TMP/dotfiles" "$UHK"
-  [ "$status" -eq 1 ]
-  [[ "$output" != *"command not found"* ]]
+  assert_failure 1
+  refute_output --partial "command not found"
 }
 
 @test "x-apply-uhk-layout: names the missing rule file" {
   run env PATH="$TMP/bin:$PATH" DOTFILES="$TMP/dotfiles" bash -c "'$UHK' 2>&1"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"hwdb rule not found"* ]]
-  [[ "$output" == *"90-uhk-iso-key.hwdb"* ]]
+  assert_failure 1
+  assert_output --partial "hwdb rule not found"
+  assert_output --partial "90-uhk-iso-key.hwdb"
 }
 
 @test "x-apply-uhk-layout: touches nothing with sudo when the rule is missing" {
   # The guard must come before the install, or a fresh checkout without the
   # rule would still run sudo cp and systemd-hwdb update.
   run env PATH="$TMP/bin:$PATH" DOTFILES="$TMP/dotfiles" "$UHK"
-  [ ! -s "$SUDO_CALLS" ]
+  assert_file_empty "$SUDO_CALLS"
 }
 
 @test "x-apply-uhk-layout: the rule it installs exists in this repo" {
   # The guard above only proves the failure path. This proves the real
   # DOTFILES tree actually ships the file the script expects.
   REPO="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
-  [ -f "$REPO/config/udev/90-uhk-iso-key.hwdb" ]
+  assert_file_exists "$REPO/config/udev/90-uhk-iso-key.hwdb"
 }

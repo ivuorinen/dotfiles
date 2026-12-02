@@ -4,19 +4,19 @@
 # API-behaviour tests use a sequenced curl stub: each call reads its body from
 # $STUB_DIR/res_N.json and its HTTP code from $STUB_DIR/code_N (0-indexed counter).
 
+# bats file_tags=bin
+
 bats_require_minimum_version 1.5.0
 
 setup()
 {
-  STUB_DIR="$(mktemp -d)"
+  load 'test_helper/common'
+  common_setup
+  STUB_DIR="$BATS_TEST_TMPDIR/stubs"
+  mkdir -p "$STUB_DIR"
   export STUB_DIR
   export PATH="$STUB_DIR:$PATH"
   export _RATE_OK='{"resources":{"core":{"remaining":5000,"reset":9999999999}}}'
-}
-
-teardown()
-{
-  rm -rf "$STUB_DIR"
 }
 
 # Install the sequenced curl stub into STUB_DIR.
@@ -65,32 +65,32 @@ _set_curl_response()
 
 @test "no args: shows usage, exits 0" {
   run bash local/bin/x-gh-get-latest-version
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"Usage: x-gh-get-latest-version"* ]]
+  assert_success
+  assert_output --partial "Usage: x-gh-get-latest-version"
 }
 
 @test "--help: shows usage, exits 0" {
   run bash local/bin/x-gh-get-latest-version --help
-  [ "$status" -eq 0 ]
+  assert_success
   [[ "$output" == "Usage: x-gh-get-latest-version"* ]]
 }
 
 @test "unknown flag: exits non-zero, prints 'Unknown option'" {
   run bash local/bin/x-gh-get-latest-version owner/repo --bogus-flag
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"Unknown option"* ]]
+  assert_failure
+  assert_output --partial "Unknown option"
 }
 
 @test "--branch without value: exits 1, mentions --branch in error" {
   run bash local/bin/x-gh-get-latest-version owner/repo --branch
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"--branch"* ]]
+  assert_failure 1
+  assert_output --partial -- "--branch"
 }
 
 @test "two positional args: exits non-zero, prints 'Unexpected argument'" {
   run bash local/bin/x-gh-get-latest-version owner/repo extra-arg
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"Unexpected argument"* ]]
+  assert_failure
+  assert_output --partial "Unexpected argument"
 }
 
 # ── API error handling — curl stub required ───────────────────────────────────
@@ -102,7 +102,7 @@ _set_curl_response()
   # Call 1: check_repository via api_request (-o FILE)
   _set_curl_response 1 '{"message":"Not Found"}' 404
   run bash local/bin/x-gh-get-latest-version owner/nonexistent
-  [ "$status" -eq 2 ]
+  assert_failure 2
   [[ "$output" == *"not found"* || "$output" == *"Not Found"* || "$output" == *"Repository"* ]]
 }
 
@@ -114,8 +114,8 @@ _set_curl_response()
   _set_curl_response 1 \
     '{"message":"API rate limit exceeded","rate":{"reset":9999999999}}' 403
   run bash local/bin/x-gh-get-latest-version owner/repo
-  [ "$status" -eq 3 ]
-  [[ "$output" == *"rate limit"* ]]
+  assert_failure 3
+  assert_output --partial "rate limit"
 }
 
 @test "401 bad token: rate-limit check warns instead of exiting silently" {
@@ -125,9 +125,9 @@ _set_curl_response()
   _set_curl_response 0 '{"message":"Bad credentials"}' 401
   _set_curl_response 1 '{"message":"Bad credentials"}' 401
   GITHUB_TOKEN=expired run bash local/bin/x-gh-get-latest-version owner/repo
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"GITHUB_TOKEN was rejected"* ]]
-  [[ "$output" == *"GitHub API error (401): Bad credentials"* ]]
+  assert_failure 1
+  assert_output --partial "GITHUB_TOKEN was rejected"
+  assert_output --partial "GitHub API error (401): Bad credentials"
 }
 
 @test "successful release fetch: exits 0, prints release tag" {
@@ -141,11 +141,11 @@ _set_curl_response()
   _set_curl_response 2 \
     '[{"tag_name":"v1.2.3","prerelease":false,"created_at":"2024-01-01T00:00:00Z"}]' 200
   run bash local/bin/x-gh-get-latest-version owner/repo
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"v1.2.3"* ]]
+  assert_success
+  assert_output --partial "v1.2.3"
   # $output carries stderr too. api_request's temp-file trap fires in a
   # $(...) subshell after its local is gone; it must not trip set -u.
-  [[ "$output" != *"unbound variable"* ]]
+  refute_output --partial "unbound variable"
 }
 
 @test "GITHUB_TOKEN goes to curl on stdin, never on the command line" {
@@ -157,7 +157,7 @@ _set_curl_response()
   _set_curl_response 2 \
     '[{"tag_name":"v1.2.3","prerelease":false,"created_at":"2024-01-01T00:00:00Z"}]' 200
   GITHUB_TOKEN=secret-token run bash local/bin/x-gh-get-latest-version owner/repo
-  [ "$status" -eq 0 ]
+  assert_success
   run ! grep -q 'secret-token' "$STUB_DIR/argv"
   [ "$(grep -cx 'Authorization: token secret-token' "$STUB_DIR/stdin")" -eq 3 ]
 }

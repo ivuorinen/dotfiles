@@ -4,10 +4,14 @@
 # renderer from the file extension, so the tests stub both renderers and
 # assert which one was chosen and with what arguments.
 
+# bats file_tags=bin
+
 setup()
 {
+  load 'test_helper/common'
+  common_setup
   PREVIEW="$BATS_TEST_DIRNAME/../local/bin/tv-preview"
-  TMP="$(mktemp -d)"
+  TMP="$BATS_TEST_TMPDIR/tmp"
   mkdir -p "$TMP/bin" "$TMP/cfg/glow"
   cat > "$TMP/bin/glow" << 'STUB'
 #!/usr/bin/env bash
@@ -22,11 +26,6 @@ STUB
     "$TMP/script.sh" "$TMP/noext"
 }
 
-teardown()
-{
-  rm -rf "$TMP"
-}
-
 run_preview()
 {
   run env PATH="$TMP/bin:$PATH" XDG_CONFIG_HOME="$TMP/cfg" "$PREVIEW" "$1"
@@ -34,7 +33,7 @@ run_preview()
 
 @test "tv-preview: renders .md with glow" {
   run_preview "$TMP/doc.md"
-  [ "$status" -eq 0 ]
+  assert_success
   [[ "$output" == GLOW:* ]]
 }
 
@@ -52,9 +51,9 @@ run_preview()
 
 @test "tv-preview: uses bat for a non-markdown file" {
   run_preview "$TMP/script.sh"
-  [ "$status" -eq 0 ]
+  assert_success
   [[ "$output" == BAT:* ]]
-  [[ "$output" == *"--color=always"* ]]
+  assert_output --partial -- "--color=always"
 }
 
 @test "tv-preview: uses bat for an extensionless file" {
@@ -65,23 +64,23 @@ run_preview()
 @test "tv-preview: passes the terminal style when present" {
   printf '{}\n' > "$TMP/cfg/glow/terminal.json"
   run_preview "$TMP/doc.md"
-  [[ "$output" == *"-s $TMP/cfg/glow/terminal.json"* ]]
+  assert_output --partial -- "-s $TMP/cfg/glow/terminal.json"
 }
 
 @test "tv-preview: omits the style flag when absent" {
   run_preview "$TMP/doc.md"
-  [[ "$output" != *"-s "* ]]
+  refute_output --partial -- "-s "
 }
 
 @test "tv-preview: falls back to bat for markdown when glow is missing" {
   rm "$TMP/bin/glow"
   run env PATH="$TMP/bin:/usr/bin:/bin" XDG_CONFIG_HOME="$TMP/cfg" "$PREVIEW" "$TMP/doc.md"
-  [ "$status" -eq 0 ]
+  assert_success
   [[ "$output" == BAT:* ]]
 }
 
 @test "tv-preview: separates the filename with -- so a leading dash is safe" {
   touch "$TMP/-dashed.md"
   run_preview "$TMP/-dashed.md"
-  [[ "$output" == *"--"* ]]
+  assert_output --partial -- "--"
 }

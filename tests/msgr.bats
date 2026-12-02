@@ -9,71 +9,75 @@
 # (docs/audit/findings — "msgr err and msgr warn write to stdout"). Pinning
 # the stream here would bake that in before the decision is made.
 
+# bats file_tags=bin
+
 setup()
 {
+  load 'test_helper/common'
+  common_setup
   MSGR="$BATS_TEST_DIRNAME/../local/bin/msgr"
 }
 
 @test "msgr ok: prints the message with the success marker" {
   run "$MSGR" ok "hello world"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"hello world"* ]]
-  [[ "$output" == *"✔"* ]]
+  assert_success
+  assert_output --partial "hello world"
+  assert_output --partial "✔"
 }
 
 @test "msgr err: prints the message with the error marker" {
   run "$MSGR" err "something failed"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"something failed"* ]]
-  [[ "$output" == *"⛌"* ]]
+  assert_success
+  assert_output --partial "something failed"
+  assert_output --partial "⛌"
 }
 
 @test "msgr warn: prints the message with the warning marker" {
   run "$MSGR" warn "careful"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"careful"* ]]
-  [[ "$output" == *"⁕"* ]]
+  assert_success
+  assert_output --partial "careful"
+  assert_output --partial "⁕"
 }
 
 @test "msgr yay: prints the celebration marker" {
   run "$MSGR" yay "shipped"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"shipped"* ]]
-  [[ "$output" == *"🎉"* ]]
+  assert_success
+  assert_output --partial "shipped"
+  assert_output --partial "🎉"
 }
 
 @test "msgr nested: indents the message" {
   run "$MSGR" nested "child"
-  [ "$status" -eq 0 ]
+  assert_success
   [[ "$output" == "    "* ]]
-  [[ "$output" == *"child"* ]]
+  assert_output --partial "child"
 }
 
 @test "msgr run_done: renders both the message and the second parameter" {
   run "$MSGR" run_done "task" "detail"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"task"* ]]
-  [[ "$output" == *"detail"* ]]
+  assert_success
+  assert_output --partial "task"
+  assert_output --partial "detail"
 }
 
 @test "msgr done: appends the completion checkmark" {
   # "done" quoted throughout: it is a msgr verb, not the shell keyword.
   run "$MSGR" "done" "finished"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"finished"* ]]
-  [[ "$output" == *"✔"* ]]
+  assert_success
+  assert_output --partial "finished"
+  assert_output --partial "✔"
 }
 
 @test "msgr: unknown verb falls back to usage and exits 0" {
   run "$MSGR" definitely-not-a-verb "x"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"usage: msgr"* ]]
+  assert_success
+  assert_output --partial "usage: msgr"
 }
 
 @test "msgr: no arguments prints usage without erroring" {
   run "$MSGR"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"usage: msgr"* ]]
+  assert_success
+  assert_output --partial "usage: msgr"
 }
 
 @test "msgr: every verb in the dispatch table is reachable" {
@@ -82,7 +86,7 @@ setup()
   for verb in msg "done" done_suffix err nested nested_done ok prompt \
     prompt_done run run_done warn yay yay_done; do
     run "$MSGR" "$verb" "probe-$verb"
-    [ "$status" -eq 0 ]
+    assert_success
     [[ "$output" != *"usage: msgr"* ]] || {
       echo "verb '$verb' fell through to usage"
       return 1

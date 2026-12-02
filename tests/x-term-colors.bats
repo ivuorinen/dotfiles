@@ -5,19 +5,23 @@
 # the colour, and that the rainbow rows really vary — rather than pixel
 # values.
 
+# bats file_tags=bin
+
 setup()
 {
+  load 'test_helper/common'
+  common_setup
   COLORS="$BATS_TEST_DIRNAME/../local/bin/x-term-colors"
 }
 
 @test "x-term-colors: exits 0" {
   run "$COLORS"
-  [ "$status" -eq 0 ]
+  assert_success
 }
 
 @test "x-term-colors: emits truecolor background sequences" {
   run "$COLORS"
-  [[ "$output" == *$'\x1b[48;2;'* ]]
+  assert_output --partial $'\x1b[48;2;'
 }
 
 @test "x-term-colors: resets the colour at the end of every row" {

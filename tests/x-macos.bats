@@ -7,6 +7,8 @@
 #
 # Every underlying tool is stubbed, so these run on Linux CI too.
 
+# bats file_tags=bin
+
 # Required before any flagged `run` (this file uses `run -0`). Without it,
 # bats older than 1.5.0 treats the flag as the command to run and the
 # assertion silently stops checking the exit status while still reporting ok.
@@ -14,8 +16,10 @@ bats_require_minimum_version 1.5.0
 
 setup()
 {
+  load 'test_helper/common'
+  common_setup
   BIN="$BATS_TEST_DIRNAME/../local/bin"
-  TMP="$(mktemp -d)"
+  TMP="$BATS_TEST_TMPDIR/tmp"
   mkdir -p "$TMP/bin"
   CALLS="$TMP/calls"
   : > "$CALLS"
@@ -35,11 +39,6 @@ STUB
   chmod +x "$TMP/bin/sudo"
 }
 
-teardown()
-{
-  rm -rf "$TMP"
-}
-
 # x-macos-updatedb runs /usr/libexec/locate.updatedb, an absolute path no
 # PATH entry can shadow — but it runs it through sudo, and sudo is found on
 # PATH like anything else. Replacing the shared pass-through stub with one
@@ -57,7 +56,7 @@ STUB
 @test "x-macos-updatedb: rebuilds the locate database as root" {
   record_only_sudo
   run env PATH="$TMP/bin:$PATH" "$BIN/x-macos-updatedb"
-  [ "$status" -eq 0 ]
+  assert_success
   grep -q 'sudo /usr/libexec/locate.updatedb' "$CALLS"
 }
 
@@ -71,13 +70,13 @@ STUB
 
 @test "x-macos-flush: flushes the directory service cache" {
   run env PATH="$TMP/bin:$PATH" "$BIN/x-macos-flush"
-  [ "$status" -eq 0 ]
+  assert_success
   grep -q 'dscacheutil -flushcache' "$CALLS"
 }
 
 @test "x-macos-flushdns: flushes the cache and restarts mDNSResponder" {
   run env PATH="$TMP/bin:$PATH" "$BIN/x-macos-flushdns"
-  [ "$status" -eq 0 ]
+  assert_success
   grep -q 'dscacheutil -flushcache' "$CALLS"
   grep -q 'killall -HUP mDNSResponder' "$CALLS"
 }
@@ -89,13 +88,13 @@ STUB
 
 @test "x-macos-show: writes the true boolean" {
   run env PATH="$TMP/bin:$PATH" "$BIN/x-macos-show"
-  [ "$status" -eq 0 ]
+  assert_success
   grep -q 'AppleShowAllFiles -bool true' "$CALLS"
 }
 
 @test "x-macos-hide: writes the false boolean" {
   run env PATH="$TMP/bin:$PATH" "$BIN/x-macos-hide"
-  [ "$status" -eq 0 ]
+  assert_success
   grep -q 'AppleShowAllFiles -bool false' "$CALLS"
 }
 
@@ -119,5 +118,5 @@ exit 1
 STUB
   chmod +x "$TMP/bin/killall"
   run env PATH="$TMP/bin:$PATH" "$BIN/x-macos-hide"
-  [ "$status" -eq 0 ]
+  assert_success
 }

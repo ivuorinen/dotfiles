@@ -5,10 +5,14 @@
 # selection, so the tests cover the dependency gate that runs first — the part
 # that decides whether the script can work at all.
 
+# bats file_tags=bin
+
 setup()
 {
+  load 'test_helper/common'
+  common_setup
   RECORD="$BATS_TEST_DIRNAME/../local/bin/x-record"
-  TMP="$(mktemp -d)"
+  TMP="$BATS_TEST_TMPDIR/tmp"
   mkdir -p "$TMP/bin"
   for tool in bash env cat grep; do
     ln -sf "$(command -v "$tool")" "$TMP/bin/$tool"
@@ -20,17 +24,12 @@ setup()
   done
 }
 
-teardown()
-{
-  rm -rf "$TMP"
-}
-
 @test "x-record: names the dependency that is missing" {
   rm "$TMP/bin/giph"
   run env PATH="$TMP/bin" "$RECORD"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"giph"* ]]
-  [[ "$output" == *"not found"* ]]
+  assert_failure 1
+  assert_output --partial "giph"
+  assert_output --partial "not found"
 }
 
 @test "x-record: checks every tool it needs, not just the first" {
@@ -55,6 +54,6 @@ teardown()
   # about an unset variable or a missing command mid-script.
   rm -f "$TMP/bin/ffmpeg" "$TMP/bin/giph" "$TMP/bin/eww" "$TMP/bin/slop"
   run env PATH="$TMP/bin" "$RECORD"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"Please install it"* ]]
+  assert_failure 1
+  assert_output --partial "Please install it"
 }
