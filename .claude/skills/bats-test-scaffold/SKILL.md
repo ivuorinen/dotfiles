@@ -39,29 +39,29 @@ named after the script.
 #!/usr/bin/env bats
 # Tests for local/bin/<script>.
 
+# bats file_tags=bin
+
 setup()
 {
-  export DOTFILES="$PWD"
-  TMPDIR_TEST=$(mktemp -d)
-  export TMPDIR_TEST
-}
-
-teardown()
-{
-  rm -rf "$TMPDIR_TEST"
+  load 'test_helper/common'
+  common_setup
 }
 
 @test "<script>: prints usage on --help" {
   run bash local/bin/<script> --help
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"Usage"* || "$output" == *"usage"* ]]
+  assert_success
+  assert_output --regexp '[Uu]sage'
 }
 
 @test "<script>: exits non-zero on missing required argument" {
   run bash local/bin/<script>
-  [ "$status" -ne 0 ]
+  assert_failure
 }
 ```
+
+The tag is `bin` for a `local/bin/` helper, `dfm` for `dfm*` and `theme`
+for the theme and palette helpers; the table in
+`.claude/rules/run-tests-before-push.md` lists them all.
 
 For `/bin/sh` POSIX scripts, replace `bash local/bin/...` with
 `sh local/bin/...`. For Python scripts, use `python3 local/bin/...`.
@@ -77,9 +77,14 @@ mode in place of the missing-argument test.
 
 - Use bare `bats` from PATH (mise) — never `./node_modules/.bin/bats`.
   This matches the repo's standard test invocation.
-- `setup()`/`teardown()` always present, with `TMPDIR_TEST` named
-  to avoid clobbering the standard `TMPDIR` env var (per the fix
-  in finding N-029).
+- `setup()` starts with `load 'test_helper/common'` and
+  `common_setup`: each test gets its own `HOME` and XDG directories,
+  stdin from `/dev/null`, the repo as working directory, and the
+  bats-support, bats-assert and bats-file assertions. Fixtures go
+  under `$BATS_TEST_TMPDIR`, which bats removes, so no `teardown()`
+  is needed for them.
+- A `# bats file_tags=` line names the area. The `bats-conventions`
+  pre-commit hook rejects a file missing it or `common_setup`.
 - At minimum: one `--help` test and one error-path test. Real
   behaviour assertions go in subsequent `@test` blocks added by
   the user.
@@ -90,5 +95,6 @@ After scaffolding, the user should:
 
 1. Replace the placeholder `@test` blocks with real behaviour
     assertions.
-2. Run `mise run test` to confirm the new file is discovered and runs.
+2. Run `scripts/bats-affected.sh --list local/bin/<script>` to confirm
+    the pre-push hook picks the new file.
 3. Commit the scaffold + behaviour tests together.

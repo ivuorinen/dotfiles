@@ -26,7 +26,55 @@ While working, run the test files for what you changed
 (`bats tests/<name>.bats`) before each commit. They take seconds.
 `scripts/bats-affected.sh --list <path>...` prints the files the pre-push hook
 picks for those paths, including pairings no file name shows, such as
-`local/bin/dfm-install` breaking `tests/dfm.bats`.
+`local/bin/dfm-install` breaking `tests/dfm.bats`. One area runs with
+`mise run test -- --filter-tags <tag>`, the whole suite with `mise run test`;
+`docs/commands.md` lists the other forms.
+
+## Writing a test
+
+Every file carries a tag line and starts its `setup()` with the common helper.
+The `bats-conventions` pre-commit hook rejects a file missing either:
+
+```bash
+# bats file_tags=bin
+
+setup()
+{
+  load 'test_helper/common'
+  common_setup
+}
+```
+
+`common_setup` (`tests/test_helper/common.bash`) gives each test its own `HOME`
+and XDG directories under `$BATS_TEST_TMPDIR`, stdin from `/dev/null`, the
+repository as its working directory and `$DOTFILES`, and a git identity.
+`tests/setup_suite.bash` loads bats-support, bats-assert and bats-file once per
+run and clears the `GIT_*` variables git exports to its hooks.
+
+- Put fixtures under `$BATS_TEST_TMPDIR`. bats removes it, so a `teardown()` is
+  only for state outside it, such as a process to stop.
+- Check results with the libraries: `assert_success`, `assert_failure N`,
+  `assert_output` (`--partial`, `--regexp`), `assert_line`, `refute_output`,
+  `assert_stderr` (after `run --separate-stderr`), `assert_equal`,
+  `assert_file_exists`. Pass `--` before an expected value starting with `-`.
+- Never join checks with `&&`: errexit ignores a failure before the last
+  command of a list, so the test passes.
+- Tests in one file that cannot run at the same time as each other (a shared
+  port, a fixed path outside `$BATS_TEST_TMPDIR`) need
+  `export BATS_NO_PARALLELIZE_WITHIN_FILE=true` in `setup_file()` or outside
+  any function, with the reason. Other files still run alongside.
+
+Tag a file by where the code under test lives. A file covering two areas
+carries both tags (`dfm-theme.bats`: `dfm,theme`).
+
+| Tag       | Code under test                                                     |
+|-----------|---------------------------------------------------------------------|
+| `dfm`     | `local/bin/dfm*`                                                    |
+| `theme`   | `config/theme/**` and the theme and palette helpers in `local/bin/` |
+| `hooks`   | `.claude/hooks/**`, agent statusline and extension code             |
+| `shell`   | `config/{lib.sh,shared.sh,exports,alias}`, `base/*`, shell init     |
+| `scripts` | `scripts/**`, `./install`, the suite's own runners and helper       |
+| `bin`     | every other `local/bin/*` helper                                    |
 
 ## Read the result correctly
 
