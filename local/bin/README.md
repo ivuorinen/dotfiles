@@ -6,7 +6,6 @@ Some problematic code has been fixed per `shellcheck` suggestions.
 ## Homegrown
 
 - dfm
-- git-dirty (based on git-extra-tools)
 - git-fsck-dirs
 - git-update-dirs
 - x-backup-folder
