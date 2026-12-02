@@ -272,6 +272,15 @@ repos:
         entry: bash -c 'rc=0; for f; do n=$(wc -l < "$f"); [ "$n" -le 200 ] || { echo "$f has $n lines, limit 200"; rc=1; }; done; exit $rc' --
         language: system
         files: (^|/)(CLAUDE|AGENTS)\.md$
+      - id: bats-conventions
+        name: bats files carry file tags and call common_setup
+        # --filter-tags selects an area by the tag line, and common_setup gives
+        # each test its isolation (tests/test_helper/common.bash). A file
+        # without either drops out of its area or runs against the real HOME.
+        entry: bash -c 'rc=0; for f; do grep -q "^# bats file_tags=" "$f" || { echo "$f lacks a bats file_tags line"; rc=1; };
+          grep -qE "^[[:space:]]*common_setup$" "$f" || { echo "$f never calls common_setup"; rc=1; }; done; exit $rc' --
+        language: system
+        files: ^tests/.*\.bats$
       - id: host-leak-check
         name: No host names or ~/Code paths added to shared config
         entry: scripts/check-host-leak.sh
