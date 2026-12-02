@@ -80,7 +80,7 @@ tmux = "3.7c"
 usage = "7.3.0"
 
 # File navigation, search & viewing
-bat = "0.26.1"
+bat = "0.27.0"
 "cargo:eza" = "0.23.5"
 fd = "10.5.2"
 fzf = "0.74.5"
