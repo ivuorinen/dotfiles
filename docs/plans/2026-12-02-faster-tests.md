@@ -210,17 +210,17 @@ Merging is yours. GitHub retargets each upper PR to `main` once the PR below it 
 4. **Add the suite-wide setup and the shared helper.**
     - Files: new `tests/setup_suite.bash`, new `tests/test_helper/common.bash` and new `tests/test-helper.bats`.
     - `setup_suite` runs once per run, before tests move `HOME`:
-        - Links the three libraries under their own names (`bats-support`, `bats-assert`, `bats-file`) in a
-          directory inside `BATS_RUN_TMPDIR`, resolved with `mise where`, and puts that directory ahead of any
-          existing `BATS_LIB_PATH`. The links are needed because mise names an install directory after its
-          version, while `bats_load_library` looks a library up by name. If a library's `load.bash` is missing,
-          it aborts with `bats helpers not installed: run mise install`.
+        - Sources the `load.bash` of `bats-support`, then `bats-assert`, then `bats-file`, each found with
+          `mise where`, and saves the functions they define to `$BATS_RUN_TMPDIR/bats-helpers.bash`. Loading
+          them per test cost about 40 ms each time: bats-assert's `load.bash` finds its twelve files through
+          `$(dirname …)` forks. If a library's `load.bash` is missing, it aborts with `bats helpers not
+          installed: run mise install`.
         - Exports `UV_CACHE_DIR` from `uv cache dir`, so uv does not download into each test's empty cache. No
           `MISE_*_DIR` (see "mise" above). A migrated file that needs a working mise exports them itself.
         - Unsets `GIT_DIR`, `GIT_INDEX_FILE`, `GIT_WORK_TREE`, `GIT_OBJECT_DIRECTORY`, `GIT_COMMON_DIR` and
           `GIT_PREFIX`.
     - `common_setup` runs per test, called first from each file's `setup()`:
-        - runs `bats_load_library` for `bats-support`, then `bats-assert`, then `bats-file`;
+        - sources `$BATS_RUN_TMPDIR/bats-helpers.bash`;
         - `exec </dev/null`;
         - `cd` to the repo root;
         - `export DOTFILES=<repo root>`, so a worktree run never sources the main checkout;
@@ -482,7 +482,7 @@ test's `run` carries the flag, and leaves any other for a hand decision.
         - one-letter script stems (`t`, `o`) over-select, which errs safe;
         - paths with spaces are kept in quoted arrays;
         - an empty selection exits 0 with a message;
-        - a `BATS_LIB_PATH` you already set is prepended to, not replaced;
+        - the helper snapshot holds the libraries' functions and none of bats's own, which it would replace;
         - expected values starting with `-` get `--`.
     - Added the cases to `bats-run.bats` and `bats-affected.bats`.
 - **security**

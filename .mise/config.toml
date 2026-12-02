@@ -49,8 +49,8 @@ age = "1.3.2"
 tmux = "3.7c"
 jq = "1.8.2"
 
-# Repo-only: the helper libraries every test loads (tests/setup_suite.bash
-# links them onto BATS_LIB_PATH) and the engine `bats --jobs` runs through.
+# Repo-only: the helper libraries every test uses (tests/setup_suite.bash
+# loads them once per run) and the engine `bats --jobs` runs through.
 # No shell outside the repo needs them, so config/mise/config.toml has none.
 # bats-assert 2.2+ brings the stderr assertions; bats-all bundles 2.1.0.
 "npm:bats-assert" = "2.2.4"

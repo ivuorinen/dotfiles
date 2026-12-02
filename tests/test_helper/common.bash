@@ -11,11 +11,10 @@
 
 common_setup()
 {
-  # bats-assert needs bats-support loaded first. tests/setup_suite.bash puts
-  # all three on BATS_LIB_PATH.
-  bats_load_library bats-support
-  bats_load_library bats-assert
-  bats_load_library bats-file
+  # bats-support, bats-assert and bats-file, as tests/setup_suite.bash loaded
+  # them once for the run.
+  # shellcheck source=/dev/null
+  source "$BATS_RUN_TMPDIR/bats-helpers.bash"
 
   # bats hands a test the stdin it was started with. Run from a terminal, a
   # script under test would see a TTY and start querying it.

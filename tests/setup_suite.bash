@@ -4,29 +4,34 @@
 # test_helper/common.bash; this file does what has to happen once, before a
 # test moves HOME away from the real mise config.
 
-# Links one helper library under its own name in the run's library folder.
-# mise names an install directory after its version (installs/http-bats-file/
-# 0.4.0), while bats_load_library finds a library by name.
-bats_helper_link()
-{ # <name> <directory holding load.bash>
-  if [[ ! -f $2/load.bash ]]; then
-    printf 'bats helpers not installed: run mise install (no %s)\n' "$2/load.bash" >&2
+# Sources one helper library through its entry point, load.bash.
+bats_helper_load()
+{ # <directory holding load.bash>
+  if [[ ! -f $1/load.bash ]]; then
+    printf 'bats helpers not installed: run mise install (no %s)\n' "$1/load.bash" >&2
     return 1
   fi
-  ln -s "$2" "$BATS_RUN_TMPDIR/bats-lib/$1"
+  # shellcheck source=/dev/null
+  source "$1/load.bash"
 }
 
 setup_suite()
 {
-  local root
+  local root before
   root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-  # The helper libraries are pinned in .mise/config.toml.
-  mkdir -p "$BATS_RUN_TMPDIR/bats-lib"
-  bats_helper_link bats-support "$(mise -C "$root" where npm:bats-support)/node_modules/bats-support" || return 1
-  bats_helper_link bats-assert "$(mise -C "$root" where npm:bats-assert)/node_modules/bats-assert" || return 1
-  bats_helper_link bats-file "$(mise -C "$root" where http:bats-file)" || return 1
-  export BATS_LIB_PATH="$BATS_RUN_TMPDIR/bats-lib${BATS_LIB_PATH:+:$BATS_LIB_PATH}"
+  # The helper libraries are pinned in .mise/config.toml, and bats-assert
+  # needs bats-support loaded first. Every test runs in its own process, and
+  # bats-assert's load.bash finds each of its twelve files through a
+  # `$(dirname …)` fork, about 40 ms in every test that loads it. So they are
+  # loaded once here, and the functions they define are saved to one file
+  # that common_setup sources.
+  before="$(compgen -A function)"
+  bats_helper_load "$(mise -C "$root" where npm:bats-support)/node_modules/bats-support" || return 1
+  bats_helper_load "$(mise -C "$root" where npm:bats-assert)/node_modules/bats-assert" || return 1
+  bats_helper_load "$(mise -C "$root" where http:bats-file)" || return 1
+  # shellcheck disable=SC2046 # one function name per word
+  declare -f $(compgen -A function | grep -vxF "$before") > "$BATS_RUN_TMPDIR/bats-helpers.bash"
 
   # Tests move HOME and the XDG directories. uv would then download every
   # dependency again into the test's empty cache, so keep the real one. mise

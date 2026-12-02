@@ -72,6 +72,17 @@ setup()
   assert_file_exists "$BATS_TEST_TMPDIR/file"
 }
 
+# common_setup sources this file in every test, so a bats function in it would
+# replace the one bats itself defined.
+@test "setup_suite: the helper snapshot holds the three libraries and none of bats" {
+  local snap="$BATS_RUN_TMPDIR/bats-helpers.bash"
+  assert_file_exists "$snap"
+  run grep -c -E '^(batslib_err|assert_output|assert_file_exists) \(\)' "$snap"
+  assert_output 3
+  run grep -c -E '^(run|load|skip|bats_load_library|setup_suite|bats_helper_load) \(\)' "$snap"
+  assert_output 0
+}
+
 @test "setup_suite: a missing helper library aborts the run and says to run mise install" {
   mkdir -p "$BATS_TEST_TMPDIR/suite" "$BATS_TEST_TMPDIR/bin"
   cp "$BATS_TEST_DIRNAME/setup_suite.bash" "$BATS_TEST_TMPDIR/suite/"
