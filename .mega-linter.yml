@@ -46,9 +46,11 @@ FILTER_REGEX_EXCLUDE: >
 # bash-exec checks for the executable bit on bash-shaped files. These are
 # sourced, not executed, so the linter's expectation does not apply: the
 # theme library _lib.sh, the hook libraries bash-policy.sh and
-# protected-paths.sh, config/lib.sh, config/fzf/fzf.bash and
-# config/op/plugins.sh.
-BASH_EXEC_FILTER_REGEX_EXCLUDE: "(config/theme/_lib\\.sh$|\\.claude/hooks/lib/(bash-policy|protected-paths)\\.sh$|config/(lib\\.sh|fzf/fzf\\.bash|op/plugins\\.sh)$)"
+# protected-paths.sh, config/lib.sh, config/fzf/fzf.bash,
+# config/op/plugins.sh, and the bats helpers tests/setup_suite.bash and
+# tests/test_helper/common.bash, which bats sources itself.
+BASH_EXEC_FILTER_REGEX_EXCLUDE: "(config/theme/_lib\\.sh$|\\.claude/hooks/lib/(bash-policy|protected-paths)\\.sh$|\
+  config/(lib\\.sh|fzf/fzf\\.bash|op/plugins\\.sh)$|tests/(setup_suite|test_helper/common)\\.bash$)"
 # The findings store is written by the nitpicker tooling, INDEX.md included;
 # .mise/tasks/lint-md-table skips the same tree.
 MARKDOWN_MARKDOWN_TABLE_FORMATTER_FILTER_REGEX_EXCLUDE: "(docs/audit/findings/)"
