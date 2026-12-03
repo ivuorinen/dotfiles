@@ -12,8 +12,8 @@ your home directory.
 ```bash
 git clone https://github.com/ivuorinen/dotfiles.git
 cd dotfiles
-mise install       # lint/test toolchain, bats and prek, from .mise/config.toml
-prek install       # installs the pre-commit and commit-msg hooks
+mise install       # lint/test toolchain, bats and its helper libraries, rush and prek (.mise/config.toml)
+prek install       # installs the pre-commit, commit-msg and pre-push hooks
 ```
 
 On macOS the suite also needs bash 4+ and GNU coreutils (`gtimeout`) ahead of
@@ -38,9 +38,17 @@ each `lint-*` step, is [docs/commands.md](../docs/commands.md).
 ```bash
 mise run fix             # autofixers first
 mise run lint            # every lint step; must pass with no warnings
-mise run test            # full test run
+mise run test            # full test run, in parallel through rush
+mise run test -- --filter-tags dfm   # one area of the suite
 bats tests/<file>.bats   # one bats file
 ```
+
+A new bats file carries a `# bats file_tags=` line and calls `common_setup`,
+which gives each test its own `HOME`; the pre-commit hook rejects a file
+without either. The tags and the rest of the conventions:
+[.claude/rules/run-tests-before-push.md](../.claude/rules/run-tests-before-push.md).
+The pre-push hook runs only the bats files your push affects, and CI runs the
+whole suite.
 
 ## Commit convention
 
