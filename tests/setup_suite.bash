@@ -7,12 +7,13 @@
 # Sources one helper library through its entry point, load.bash.
 bats_helper_load()
 { # <directory holding load.bash>
-  if [[ ! -f $1/load.bash ]]; then
-    printf 'bats helpers not installed: run mise install (no %s)\n' "$1/load.bash" >&2
+  local dir="$1"
+  if [[ ! -f $dir/load.bash ]]; then
+    printf 'bats helpers not installed: run mise install (no %s)\n' "$dir/load.bash" >&2
     return 1
   fi
   # shellcheck source=/dev/null
-  source "$1/load.bash"
+  source "$dir/load.bash"
 }
 
 setup_suite()
