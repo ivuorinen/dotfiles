@@ -1,8 +1,13 @@
 #!/usr/bin/env bats
 
+# bats file_tags=theme
+
 setup()
 {
-  TMPDIR_TEST="$(mktemp -d)"
+  load 'test_helper/common'
+  common_setup
+  TMPDIR_TEST="$BATS_TEST_TMPDIR/work"
+  mkdir -p "$TMPDIR_TEST"
   export TMPDIR_TEST
   export XDG_STATE_HOME="$TMPDIR_TEST"
   export THEME_HANDLERS_DIR="$TMPDIR_TEST/handlers.d"
@@ -44,7 +49,6 @@ teardown()
     pid=$(cat "$TMPDIR_TEST/dotfiles-theme/daemon.pid" 2> /dev/null)
     [[ -n "$pid" && "$pid" != "$$" ]] && kill "$pid" 2> /dev/null || true
   fi
-  rm -rf "$TMPDIR_TEST"
 }
 
 # --- Helpers for the linux-source tests ---
@@ -110,7 +114,7 @@ run_watcher_linux()
   [ -n "$tmo" ] || skip "no timeout(1) on PATH"
   printf 'dark\nlight\ndark\n' > "$TMPDIR_TEST/source-stub"
   run "$tmo" 3 "$WATCHER" --source stub --stub-input "$TMPDIR_TEST/source-stub"
-  [ "$status" -eq 0 ]
+  assert_success
   [ "$(wc -l < "$TMPDIR_TEST/recorded")" -ge 3 ]
 }
 
@@ -126,7 +130,7 @@ assert_term_exits_143()
     [[ -s "$pidfile" ]] && break
     sleep 0.1
   done
-  [ -s "$pidfile" ]
+  assert_file_not_empty "$pidfile"
   # Watchdog: a watcher that ignores TERM would hang `wait`; KILL it
   # after 8 s so the test fails with 137 instead.
   (
@@ -141,7 +145,7 @@ assert_term_exits_143()
   pkill -P "$dog" 2> /dev/null || true
   kill "$dog" 2> /dev/null || true
   [ "$rc" -eq 143 ]
-  [ ! -s "$pidfile" ]
+  assert_file_empty "$pidfile"
 }
 
 @test "watcher: TERM exits 143 and empties the pidfile" {
@@ -179,7 +183,7 @@ STUB
     [[ -s "$TMPDIR_TEST/monitor.pid" ]] && break
     sleep 0.1
   done
-  [ -s "$TMPDIR_TEST/monitor.pid" ]
+  assert_file_not_empty "$TMPDIR_TEST/monitor.pid"
   monitor="$(cat "$TMPDIR_TEST/monitor.pid")"
   assert_term_exits_143 "$watcher"
   # An orphaned monitor would keep feeding apply beside the respawned
@@ -222,7 +226,7 @@ STUB
   run "$WATCHER" --source stub --stub-input /dev/null
   kill "$first"
   wait "$first" || true
-  [ "$status" -eq 1 ]
+  assert_failure 1
 }
 
 # Without a lock tool the watcher cannot hold its singleton lock. It must
@@ -230,7 +234,7 @@ STUB
 @test "watcher: exits 1 and logs an ERROR when no lock tool is installed" {
   rm -f "$UTIL/flock" "$UTIL/lockf"
   run env PATH="$ISO_PATH" "$WATCHER" --source stub --stub-input /dev/null
-  [ "$status" -eq 1 ]
+  assert_failure 1
   grep -q 'ERROR lock: neither flock nor lockf' "$TMPDIR_TEST/dotfiles-theme/log"
 }
 
@@ -243,7 +247,7 @@ STUB
 
   run run_watcher_linux GNOME
   # The fake monitor ends at once: the watcher logs it and exits 1.
-  [ "$status" -eq 1 ]
+  assert_failure 1
   grep -q 'ERROR watcher linux: gsettings monitor stream ended' \
     "$TMPDIR_TEST/dotfiles-theme/log"
 
@@ -251,7 +255,7 @@ STUB
   grep -q '^gsettings get org.gnome.desktop.interface color-scheme$' "$BIN/calls"
   grep -q '^gsettings monitor org.gnome.desktop.interface color-scheme$' "$BIN/calls"
   run grep -q '^busctl' "$BIN/calls"
-  [ "$status" -ne 0 ]
+  assert_failure
 
   # Seed-before-monitor ordering proven by the calls log.
   first=$(awk 'NR==1' "$BIN/calls")
@@ -262,8 +266,8 @@ STUB
   # Seed applied 'dark' to handlers and the state file before the
   # monitor pipeline started — the recorder ran inside `apply` which
   # `seed_initial_state` calls synchronously.
-  [ "$(cat "$TMPDIR_TEST/recorded")" = "dark" ]
-  [ "$(cat "$TMPDIR_TEST/dotfiles-theme/mode")" = "dark" ]
+  assert_equal "$(cat "$TMPDIR_TEST/recorded")" "dark"
+  assert_equal "$(cat "$TMPDIR_TEST/dotfiles-theme/mode")" "dark"
 }
 
 @test "watcher linux: COSMIC prefers busctl portal; data:2 -> light seed" {
@@ -272,7 +276,7 @@ STUB
   fake_busctl 2                  # data:2 = light
 
   run run_watcher_linux COSMIC
-  [ "$status" -eq 1 ]
+  assert_failure 1
   grep -q 'ERROR watcher linux: busctl monitor stream ended' \
     "$TMPDIR_TEST/dotfiles-theme/log"
 
@@ -280,15 +284,15 @@ STUB
   grep -q '^busctl --user --json=short call ' "$BIN/calls"
   grep -q '^busctl --user --json=short monitor org.freedesktop.portal.Desktop$' "$BIN/calls"
   run grep -q '^gsettings' "$BIN/calls"
-  [ "$status" -ne 0 ]
+  assert_failure
 
   first=$(awk 'NR==1' "$BIN/calls")
   second=$(awk 'NR==2' "$BIN/calls")
   [[ "$first" == "busctl "*" call "* ]]
   [[ "$second" == "busctl "*" monitor "* ]]
 
-  [ "$(cat "$TMPDIR_TEST/recorded")" = "light" ]
-  [ "$(cat "$TMPDIR_TEST/dotfiles-theme/mode")" = "light" ]
+  assert_equal "$(cat "$TMPDIR_TEST/recorded")" "light"
+  assert_equal "$(cat "$TMPDIR_TEST/dotfiles-theme/mode")" "light"
 }
 
 @test "watcher linux: ubuntu:GNOME falls back to busctl when gsettings absent" {
@@ -298,13 +302,13 @@ STUB
   # ubuntu:GNOME also matches `*GNOME*` — exercises the wildcard and the
   # have_gsettings=false branch of the selector.
   run run_watcher_linux ubuntu:GNOME
-  [ "$status" -eq 1 ]
+  assert_failure 1
 
   run grep -q '^gsettings' "$BIN/calls"
-  [ "$status" -ne 0 ]
+  assert_failure
   grep -q '^busctl ' "$BIN/calls"
-  [ "$(cat "$TMPDIR_TEST/recorded")" = "dark" ]
-  [ "$(cat "$TMPDIR_TEST/dotfiles-theme/mode")" = "dark" ]
+  assert_equal "$(cat "$TMPDIR_TEST/recorded")" "dark"
+  assert_equal "$(cat "$TMPDIR_TEST/dotfiles-theme/mode")" "dark"
 }
 
 @test "watcher linux: COSMIC falls back to gsettings when busctl absent" {
@@ -312,13 +316,13 @@ STUB
   fake_gsettings "'prefer-light'"
 
   run run_watcher_linux COSMIC
-  [ "$status" -eq 1 ]
+  assert_failure 1
 
   run grep -q '^busctl' "$BIN/calls"
-  [ "$status" -ne 0 ]
+  assert_failure
   grep -q '^gsettings ' "$BIN/calls"
-  [ "$(cat "$TMPDIR_TEST/recorded")" = "light" ]
-  [ "$(cat "$TMPDIR_TEST/dotfiles-theme/mode")" = "light" ]
+  assert_equal "$(cat "$TMPDIR_TEST/recorded")" "light"
+  assert_equal "$(cat "$TMPDIR_TEST/dotfiles-theme/mode")" "light"
 }
 
 @test "watcher linux: gsettings 'default' (no preference) seeds dark" {
@@ -326,11 +330,11 @@ STUB
   fake_gsettings "'default'"
 
   run run_watcher_linux GNOME
-  [ "$status" -eq 1 ]
+  assert_failure 1
 
   grep -q '^gsettings ' "$BIN/calls"
-  [ "$(cat "$TMPDIR_TEST/recorded")" = "dark" ]
-  [ "$(cat "$TMPDIR_TEST/dotfiles-theme/mode")" = "dark" ]
+  assert_equal "$(cat "$TMPDIR_TEST/recorded")" "dark"
+  assert_equal "$(cat "$TMPDIR_TEST/dotfiles-theme/mode")" "dark"
 }
 
 @test "watcher linux: busctl no-preference (data:0) seeds dark" {
@@ -338,21 +342,21 @@ STUB
   fake_busctl 0 # data:0 = no preference -> dark
 
   run run_watcher_linux COSMIC
-  [ "$status" -eq 1 ]
+  assert_failure 1
 
   grep -q '^busctl --user --json=short call ' "$BIN/calls"
-  [ "$(cat "$TMPDIR_TEST/recorded")" = "dark" ]
-  [ "$(cat "$TMPDIR_TEST/dotfiles-theme/mode")" = "dark" ]
+  assert_equal "$(cat "$TMPDIR_TEST/recorded")" "dark"
+  assert_equal "$(cat "$TMPDIR_TEST/dotfiles-theme/mode")" "dark"
 }
 
 @test "watcher linux: neither gsettings nor busctl -> exit 0 with WARN" {
   [ -n "$TIMEOUT_BIN" ] || skip "no timeout(1) on PATH"
 
   run run_watcher_linux GNOME
-  [ "$status" -eq 0 ]
+  assert_success
 
   grep -q 'WARN watcher linux: neither gsettings nor busctl available' \
     "$TMPDIR_TEST/dotfiles-theme/log"
-  [ ! -e "$BIN/calls" ]
-  [ ! -e "$TMPDIR_TEST/recorded" ]
+  assert_not_exists "$BIN/calls"
+  assert_not_exists "$TMPDIR_TEST/recorded"
 }

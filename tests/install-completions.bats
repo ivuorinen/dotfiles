@@ -14,8 +14,12 @@
 # Each test builds a throwaway git repo as DOTFILES. Prune mode exits before
 # the `usage` CLI check, so the fixture needs no tooling beyond git.
 
+# bats file_tags=scripts
+
 setup()
 {
+  load 'test_helper/common'
+  common_setup
   # See tests/claude-hooks-misc.bats: keeps the fixture repo off the git
   # environment a commit hook inherits (GIT_INDEX_FILE and friends).
   unset GIT_INDEX_FILE GIT_DIR GIT_WORK_TREE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR GIT_PREFIX
@@ -58,81 +62,79 @@ EOF
   # A tracked, hand-vendored manpage with no spec — the fzf case.
   : > "$DOTFILES/local/man/man1/vendored.1"
 
-  # See tests/claude-hooks-misc.bats: keeps fixture commits off the
-  # 1Password-backed signing key, which costs 60s and fails when locked,
-  # and keeps detached auto-maintenance from racing teardown's rm -rf.
+  # See tests/claude-hooks-misc.bats: keeps fixture commits off a signing key
+  # a system config may still set, and keeps detached auto-maintenance from
+  # racing the removal of the test's directory.
   export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=commit.gpgsign GIT_CONFIG_VALUE_0=false \
     GIT_CONFIG_KEY_1=maintenance.auto GIT_CONFIG_VALUE_1=false
 
   git -C "$DOTFILES" init -q
-  git -C "$DOTFILES" config user.email t@example.com
-  git -C "$DOTFILES" config user.name t
   git -C "$DOTFILES" add -A -f config/fish/completions local/man/man1/vendored.1
   git -C "$DOTFILES" commit -qm fixture
 }
 
 @test "install-completions: --prune-list reports orphans" {
   run bash "$SCRIPT" --prune-list
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"gone.sh.bash"* ]]
-  [[ "$output" == *"_gone.sh"* ]]
-  [[ "$output" == *"gone.sh.md"* ]]
-  [[ "$output" == *"gone.sh.1"* ]]
+  assert_success
+  assert_output --partial "gone.sh.bash"
+  assert_output --partial "_gone.sh"
+  assert_output --partial "gone.sh.md"
+  assert_output --partial "gone.sh.1"
 }
 
 @test "install-completions: --prune-list deletes nothing" {
   run bash "$SCRIPT" --prune-list
-  [ "$status" -eq 0 ]
-  [ -f "$DOTFILES/config/bash/completions.d/gone.sh.bash" ]
-  [ -f "$DOTFILES/local/man/man1/gone.sh.1" ]
+  assert_success
+  assert_file_exists "$DOTFILES/config/bash/completions.d/gone.sh.bash"
+  assert_file_exists "$DOTFILES/local/man/man1/gone.sh.1"
 }
 
 @test "install-completions: --prune-list keeps artifacts that have a live spec" {
   run bash "$SCRIPT" --prune-list
-  [[ "$output" != *"toolx"* ]]
+  refute_output --partial "toolx"
 }
 
 @test "install-completions: a whitelisted fish tool is not stale even if uninstalled" {
   # mytool is certainly not installed in the test env; it must still survive
   # because it is whitelisted in config/fish/completions.
   run bash "$SCRIPT" --prune-list
-  [[ "$output" != *"mytool"* ]]
+  refute_output --partial "mytool"
 }
 
 @test "install-completions: tracked files are never pruned" {
   run bash "$SCRIPT" --prune
-  [ "$status" -eq 0 ]
-  [ -f "$DOTFILES/local/man/man1/vendored.1" ]
-  [[ "$output" == *"keeping tracked file"* ]]
+  assert_success
+  assert_file_exists "$DOTFILES/local/man/man1/vendored.1"
+  assert_output --partial "keeping tracked file"
 }
 
 @test "install-completions: the fish whitelist is never pruned" {
   run bash "$SCRIPT" --prune
-  [ "$status" -eq 0 ]
-  [ -f "$DOTFILES/config/fish/completions/mytool.fish" ]
+  assert_success
+  assert_file_exists "$DOTFILES/config/fish/completions/mytool.fish"
 }
 
 @test "install-completions: --prune removes exactly the orphans" {
   run bash "$SCRIPT" --prune
-  [ "$status" -eq 0 ]
-  [ ! -f "$DOTFILES/config/bash/completions.d/gone.sh.bash" ]
-  [ ! -f "$DOTFILES/config/zsh/completions.d/_gone.sh" ]
-  [ ! -f "$DOTFILES/local/md/gone.sh.md" ]
-  [ ! -f "$DOTFILES/local/man/man1/gone.sh.1" ]
+  assert_success
+  assert_file_not_exists "$DOTFILES/config/bash/completions.d/gone.sh.bash"
+  assert_file_not_exists "$DOTFILES/config/zsh/completions.d/_gone.sh"
+  assert_file_not_exists "$DOTFILES/local/md/gone.sh.md"
+  assert_file_not_exists "$DOTFILES/local/man/man1/gone.sh.1"
   # and nothing else went with them
-  [ -f "$DOTFILES/config/bash/completions.d/toolx.bash" ]
-  [ -f "$DOTFILES/config/bash/completions.d/mytool.bash" ]
+  assert_file_exists "$DOTFILES/config/bash/completions.d/toolx.bash"
+  assert_file_exists "$DOTFILES/config/bash/completions.d/mytool.bash"
 }
 
 @test "install-completions: --prune is idempotent" {
   bash "$SCRIPT" --prune > /dev/null
   run bash "$SCRIPT" --prune
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"no stale generated artifacts"* ]]
+  assert_success
+  assert_output --partial "no stale generated artifacts"
 }
 
 @test "install-completions: an unknown argument is rejected" {
   run bash "$SCRIPT" --nope
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"unknown argument"* ]]
+  assert_failure 1
+  assert_output --partial "unknown argument"
 }

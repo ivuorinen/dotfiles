@@ -10,14 +10,29 @@
 # The nvim cases read stdout alone (--separate-stderr): plugins such as
 # mason-conform report installs on stderr during a headless start.
 
+# bats file_tags=theme
+
 bats_require_minimum_version 1.5.0
 
 setup()
 {
+  # The nvim cases drive the developer's installed plugins and tree-sitter
+  # parsers. common_setup moves the data dir they live in, so link each entry
+  # of its site dir (pack, parser, parser-info, queries) into the new one.
+  # Without the parsers, init.lua's nvim-treesitter install() downloads them on
+  # every start, and its curl jobs outlive nvim and race bats' cleanup.
+  local site="${XDG_DATA_HOME:-$HOME/.local/share}/nvim/site" entry
+  load 'test_helper/common'
+  common_setup
+  if [[ -d "$site" ]]; then
+    mkdir -p "$XDG_DATA_HOME/nvim/site"
+    for entry in "$site"/*; do
+      [[ -e "$entry" ]] && ln -s "$entry" "$XDG_DATA_HOME/nvim/site/"
+    done
+  fi
   ROOT="$BATS_TEST_DIRNAME/.."
-  export DOTFILES="$ROOT"
   unset DOTFILES_THEME_FAMILY
-  TMPDIR_TEST="$(mktemp -d)"
+  TMPDIR_TEST="$BATS_TEST_TMPDIR/work"
   mkdir -p "$TMPDIR_TEST/dotfiles-theme"
   # The saved family choice lives here; never read the developer's own.
   export XDG_STATE_HOME="$TMPDIR_TEST"
@@ -27,11 +42,6 @@ setup()
 save_choice()
 {
   printf '%s\n' "$1" > "$TMPDIR_TEST/dotfiles-theme/choice"
-}
-
-teardown()
-{
-  rm -rf "$TMPDIR_TEST"
 }
 
 # --- vim --------------------------------------------------------------
@@ -77,43 +87,43 @@ vim_scheme()
 
 @test "vim: kanagawa maps dark/light to wave/lotus" {
   command -v vim > /dev/null 2>&1 || skip "vim not installed"
-  [ "$(vim_scheme dark kanagawa)" = "kanagawa_wave" ]
-  [ "$(vim_scheme light kanagawa)" = "kanagawa_lotus" ]
+  assert_equal "$(vim_scheme dark kanagawa)" "kanagawa_wave"
+  assert_equal "$(vim_scheme light kanagawa)" "kanagawa_lotus"
 }
 
 @test "vim: oasis maps dark/light to abyss dark/light" {
   command -v vim > /dev/null 2>&1 || skip "vim not installed"
-  [ "$(vim_scheme dark oasis)" = "oasis_abyss_dark" ]
-  [ "$(vim_scheme light oasis)" = "oasis_abyss_light" ]
+  assert_equal "$(vim_scheme dark oasis)" "oasis_abyss_dark"
+  assert_equal "$(vim_scheme light oasis)" "oasis_abyss_light"
 }
 
 @test "vim: warm-burnout maps dark/light to warm_burnout_dark/light" {
   command -v vim > /dev/null 2>&1 || skip "vim not installed"
-  [ "$(vim_scheme dark warm-burnout)" = "warm_burnout_dark" ]
-  [ "$(vim_scheme light warm-burnout)" = "warm_burnout_light" ]
+  assert_equal "$(vim_scheme dark warm-burnout)" "warm_burnout_dark"
+  assert_equal "$(vim_scheme light warm-burnout)" "warm_burnout_light"
 }
 
 @test "vim: catppuccin maps dark/light to mocha/latte" {
   command -v vim > /dev/null 2>&1 || skip "vim not installed"
-  [ "$(vim_scheme dark catppuccin)" = "catppuccin_mocha" ]
-  [ "$(vim_scheme light catppuccin)" = "catppuccin_latte" ]
+  assert_equal "$(vim_scheme dark catppuccin)" "catppuccin_mocha"
+  assert_equal "$(vim_scheme light catppuccin)" "catppuccin_latte"
 }
 
 @test "vim: an unknown family falls back to oasis, never unthemed" {
   command -v vim > /dev/null 2>&1 || skip "vim not installed"
-  [ "$(vim_scheme dark nosuchfamily)" = "oasis_abyss_dark" ]
+  assert_equal "$(vim_scheme dark nosuchfamily)" "oasis_abyss_dark"
 }
 
 @test "vim: the saved choice selects the scheme" {
   command -v vim > /dev/null 2>&1 || skip "vim not installed"
   save_choice kanagawa
-  [ "$(vim_scheme dark)" = "kanagawa_wave" ]
+  assert_equal "$(vim_scheme dark)" "kanagawa_wave"
 }
 
 @test "vim: an invalid saved choice falls back to the tracked family" {
   command -v vim > /dev/null 2>&1 || skip "vim not installed"
   save_choice nope
-  [ "$(vim_scheme dark)" = "oasis_abyss_dark" ]
+  assert_equal "$(vim_scheme dark)" "oasis_abyss_dark"
 }
 
 @test "vim: a running session follows a family switch at an unchanged mode" {
@@ -123,7 +133,7 @@ vim_scheme()
   # (:sleep processes timers). Before the fix the mode-only change check
   # left the session on the old family forever.
   run vim_colors kanagawa 'let $DOTFILES_THEME_FAMILY = "catppuccin"' 'sleep 4'
-  [ "$output" = "catppuccin_mocha" ]
+  assert_output "catppuccin_mocha"
 }
 
 # --- nvim -------------------------------------------------------------
@@ -133,15 +143,40 @@ vim_scheme()
 # rather than the one under test. A copy, because vim.pack rewrites
 # nvim-pack-lock.json with every plugin installed in the shared data dir, so a
 # run against the checkout itself dirtied the tracked lockfile. The first
-# start does that repair and reports it on stderr without a newline, so it is
-# done here rather than in a run whose last line a test reads.
+# start does that repair and reports it on stderr without a newline, so
+# nvim_config runs it before a test reads a start's last line; nvim_config_copy
+# leaves it to the test that watches the first start.
+#
+# The copy's init.lua first turns the setup() of mason-tool-installer
+# (auto_install, auto_update), mason-conform and mason-lspconfig (whose
+# automatic_enable fetches mason's registry) into no-ops. The test's data dir
+# has no mason packages, so each start downloaded and built every tool; those
+# jobs outlive a headless nvim, and they race bats' cleanup of the test's
+# directory. Linking the real mason dir instead would let auto_update rewrite
+# the developer's packages from inside the suite.
+nvim_config_copy()
+{
+  local xdg="$TMPDIR_TEST/xdg"
+  if [[ ! -d "$xdg/nvim" ]]; then
+    mkdir -p "$xdg"
+    cp -R "$ROOT/config/nvim" "$xdg/nvim"
+    {
+      printf '%s\n' "for _, m in ipairs { 'mason-tool-installer', 'mason-conform', 'mason-lspconfig' } do" \
+        '  package.preload[m] = function() return { setup = function() end } end' 'end'
+      cat "$ROOT/config/nvim/init.lua"
+    } > "$xdg/nvim/init.lua"
+  fi
+  printf '%s\n' "$xdg"
+}
+
 nvim_config()
 {
-  [ -d "$TMPDIR_TEST/xdg/nvim" ] || {
-    mkdir -p "$TMPDIR_TEST/xdg" && cp -R "$ROOT/config/nvim" "$TMPDIR_TEST/xdg/nvim"
-    XDG_CONFIG_HOME="$TMPDIR_TEST/xdg" timeout 60 nvim --headless +qa > /dev/null 2>&1
-  }
-  printf '%s\n' "$TMPDIR_TEST/xdg"
+  local xdg="$TMPDIR_TEST/xdg"
+  if [[ ! -d "$xdg/nvim" ]]; then
+    nvim_config_copy > /dev/null
+    XDG_CONFIG_HOME="$xdg" timeout 60 nvim --headless +qa > /dev/null 2>&1
+  fi
+  printf '%s\n' "$xdg"
 }
 
 nvim_scheme()
@@ -151,6 +186,24 @@ nvim_scheme()
     '+lua io.stdout:write(vim.g.colors_name .. "\n")' +qa 2> /dev/null | tail -1
 }
 
+@test "nvim: a start downloads nothing, so no job outlives it" {
+  command -v nvim > /dev/null 2>&1 || skip "nvim not installed"
+  local data
+  data="$(nvim --clean --headless '+lua io.stdout:write(vim.fn.stdpath("data"))' +qa 2> /dev/null)"
+  compgen -G "$data/site/pack/*/opt/nvim-treesitter" > /dev/null || skip "nvim-treesitter not installed"
+  # nvim-treesitter and mason fetch with curl or wget. Every child process goes
+  # through vim.uv.spawn, which --cmd wraps before init.lua runs, so each
+  # command nvim starts is reported; the sleep gives deferred jobs their turn.
+  # The start watched is the copy's first. A missing parser is fetched then,
+  # into the linked parser dir, so a later start would find nothing to fetch.
+  run --separate-stderr env XDG_CONFIG_HOME="$(nvim_config_copy)" timeout 60 nvim --headless \
+    --cmd "lua local spawn = vim.uv.spawn; vim.uv.spawn = function(p, ...) io.stdout:write('spawned ' .. p .. '\n'); return spawn(p, ...) end" \
+    '+sleep 2' +qa
+  assert_success
+  assert_line --regexp '^spawned '
+  refute_line --regexp '^spawned (.*/)?(curl|wget)$'
+}
+
 @test "nvim: family selects kanagawa or catppuccin" {
   command -v nvim > /dev/null 2>&1 || skip "nvim not installed"
   # The real config loads plugins through vim.pack; without them installed
@@ -158,9 +211,9 @@ nvim_scheme()
   local data
   data="$(nvim --clean --headless '+lua io.stdout:write(vim.fn.stdpath("data"))' +qa 2> /dev/null)"
   compgen -G "$data/site/pack/*/opt/kanagawa" > /dev/null || skip "kanagawa.nvim not installed"
-  [ "$(nvim_scheme kanagawa)" = "kanagawa" ]
-  [ "$(nvim_scheme catppuccin)" = "catppuccin-mocha" ]
-  [ "$(nvim_scheme nosuchfamily)" = "$(nvim_scheme oasis)" ]
+  assert_equal "$(nvim_scheme kanagawa)" "kanagawa"
+  assert_equal "$(nvim_scheme catppuccin)" "catppuccin-mocha"
+  assert_equal "$(nvim_scheme nosuchfamily)" "$(nvim_scheme oasis)"
 }
 
 @test "nvim: the saved choice selects the scheme" {
@@ -169,9 +222,9 @@ nvim_scheme()
   data="$(nvim --clean --headless '+lua io.stdout:write(vim.fn.stdpath("data"))' +qa 2> /dev/null)"
   compgen -G "$data/site/pack/*/opt/kanagawa" > /dev/null || skip "kanagawa.nvim not installed"
   save_choice kanagawa
-  [ "$(nvim_scheme '')" = "kanagawa" ]
+  assert_equal "$(nvim_scheme '')" "kanagawa"
   save_choice nope
-  [ "$(nvim_scheme '')" = "$(nvim_scheme oasis)" ]
+  assert_equal "$(nvim_scheme '')" "$(nvim_scheme oasis)"
 }
 
 @test "nvim: a running session follows a family switch at an unchanged mode" {
@@ -194,8 +247,8 @@ nvim_scheme()
   local data
   data="$(nvim --clean --headless '+lua io.stdout:write(vim.fn.stdpath("data"))' +qa 2> /dev/null)"
   compgen -G "$data/site/pack/*/opt/oasis" > /dev/null || skip "oasis.nvim not installed"
-  [ "$(nvim_scheme oasis dark)" = "oasis-abyss" ]
-  [ "$(nvim_scheme oasis light)" = "oasis-abyss" ]
+  assert_equal "$(nvim_scheme oasis dark)" "oasis-abyss"
+  assert_equal "$(nvim_scheme oasis light)" "oasis-abyss"
   # One colors_name serves both modes, so check the mode reached the
   # palette: Abyss Dark and Abyss Light 3 (intensity 3) backgrounds.
   local bg
@@ -204,7 +257,7 @@ nvim_scheme()
       "+set background=${bg%%:*}" \
       '+lua io.stdout:write(string.format("%06x\n", vim.api.nvim_get_hl(0, { name = "Normal" }).bg))' \
       +qa
-    [ "${lines[${#lines[@]} - 1]}" = "${bg#*:}" ]
+    assert_equal "${lines[${#lines[@]} - 1]}" "${bg#*:}"
   done
 }
 
@@ -213,8 +266,8 @@ nvim_scheme()
   local data
   data="$(nvim --clean --headless '+lua io.stdout:write(vim.fn.stdpath("data"))' +qa 2> /dev/null)"
   compgen -G "$data/site/pack/*/opt/warm-burnout" > /dev/null || skip "warm-burnout not installed"
-  [ "$(nvim_scheme warm-burnout dark)" = "warm-burnout" ]
-  [ "$(nvim_scheme warm-burnout light)" = "warm-burnout" ]
+  assert_equal "$(nvim_scheme warm-burnout dark)" "warm-burnout"
+  assert_equal "$(nvim_scheme warm-burnout light)" "warm-burnout"
   # Upstream ships one colorscheme per variant; the wrapper must reach the
   # mode's palette (Normal bg) and carry the AA fixes: warn (DiagnosticWarn),
   # accent (MatchParen) and the light terminal bright yellow (colour 11).
@@ -225,7 +278,7 @@ nvim_scheme()
       "+set background=$mode" \
       '+lua local function fg(n) return vim.api.nvim_get_hl(0, { name = n, link = false }).fg end io.stdout:write(string.format("%06x %06x %06x %s\n", vim.api.nvim_get_hl(0, { name = "Normal" }).bg, fg "DiagnosticWarn", fg "MatchParen", vim.g.terminal_color_11))' \
       +qa
-    [ "${lines[${#lines[@]} - 1]}" = "$bg $fix $fix $ansi11" ]
+    assert_equal "${lines[${#lines[@]} - 1]}" "$bg $fix $fix $ansi11"
   done
 }
 
@@ -274,12 +327,12 @@ LUA
   run env XDG_STATE_HOME="$TMPDIR_TEST/state" \
     nvim --clean --headless -l "$TMPDIR_TEST/stub.lua" "$ROOT/config/wezterm/wezterm.lua"
   echo "$output"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"kanagawa=Kanagawa Wave|Kanagawa Lotus AA"* ]]
-  [[ "$output" == *"oasis=Oasis Abyss Dark|Oasis Abyss Light 3"* ]]
-  [[ "$output" == *"catppuccin=Catppuccin Mocha AA|Catppuccin Latte AA"* ]]
-  [[ "$output" == *"warm-burnout=Warm Burnout Dark|Warm Burnout Light"* ]]
-  [[ "$output" == *"nosuchfamily=Oasis Abyss Dark|Oasis Abyss Light 3"* ]]
+  assert_success
+  assert_output --partial "kanagawa=Kanagawa Wave|Kanagawa Lotus AA"
+  assert_output --partial "oasis=Oasis Abyss Dark|Oasis Abyss Light 3"
+  assert_output --partial "catppuccin=Catppuccin Mocha AA|Catppuccin Latte AA"
+  assert_output --partial "warm-burnout=Warm Burnout Dark|Warm Burnout Light"
+  assert_output --partial "nosuchfamily=Oasis Abyss Dark|Oasis Abyss Light 3"
 }
 
 @test "wezterm: the saved choice selects the scheme pair" {
@@ -300,14 +353,14 @@ LUA
   echo kanagawa > "$choice"
   run env XDG_STATE_HOME="$TMPDIR_TEST/state" \
     nvim --clean --headless -l "$TMPDIR_TEST/stub.lua" "$ROOT/config/wezterm/wezterm.lua"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"pair=Kanagawa Wave|Kanagawa Lotus AA"* ]]
+  assert_success
+  assert_output --partial "pair=Kanagawa Wave|Kanagawa Lotus AA"
   # A stale choice falls through to the tracked default (oasis).
   echo nope > "$choice"
   run env XDG_STATE_HOME="$TMPDIR_TEST/state" \
     nvim --clean --headless -l "$TMPDIR_TEST/stub.lua" "$ROOT/config/wezterm/wezterm.lua"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"pair=Oasis Abyss Dark|Oasis Abyss Light 3"* ]]
+  assert_success
+  assert_output --partial "pair=Oasis Abyss Dark|Oasis Abyss Light 3"
 }
 
 @test "wezterm: a saved choice must pass the shared family rule" {
@@ -329,14 +382,14 @@ LUA
   echo '  kanagawa ' > "$choice"
   run env XDG_STATE_HOME="$TMPDIR_TEST/state" \
     nvim --clean --headless -l "$TMPDIR_TEST/stub.lua" "$ROOT/config/wezterm/wezterm.lua"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"pair=Kanagawa Wave|Kanagawa Lotus AA"* ]]
+  assert_success
+  assert_output --partial "pair=Kanagawa Wave|Kanagawa Lotus AA"
   # Inner whitespace is not a slug, so the tracked default (oasis) wins.
   echo 'kana gawa' > "$choice"
   run env XDG_STATE_HOME="$TMPDIR_TEST/state" \
     nvim --clean --headless -l "$TMPDIR_TEST/stub.lua" "$ROOT/config/wezterm/wezterm.lua"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"pair=Oasis Abyss Dark|Oasis Abyss Light 3"* ]]
+  assert_success
+  assert_output --partial "pair=Oasis Abyss Dark|Oasis Abyss Light 3"
   # A family with a scheme pair but no palettes.d dir is skipped too.
   local dots="$TMPDIR_TEST/dots"
   mkdir -p "$dots/config/theme/palettes.d/oasis"
@@ -344,8 +397,8 @@ LUA
   echo kanagawa > "$choice"
   run env XDG_STATE_HOME="$TMPDIR_TEST/state" DOTFILES="$dots" \
     nvim --clean --headless -l "$TMPDIR_TEST/stub.lua" "$ROOT/config/wezterm/wezterm.lua"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"pair=Oasis Abyss Dark|Oasis Abyss Light 3"* ]]
+  assert_success
+  assert_output --partial "pair=Oasis Abyss Dark|Oasis Abyss Light 3"
 }
 
 @test "wezterm: an empty XDG_STATE_HOME counts as unset" {
@@ -368,8 +421,8 @@ print('pair=' .. Scheme_for_appearance 'Dark' .. '|' .. Scheme_for_appearance 'L
 LUA
   run env HOME="$home" XDG_STATE_HOME= \
     nvim --clean --headless -l "$TMPDIR_TEST/stub.lua" "$ROOT/config/wezterm/wezterm.lua"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"pair=Kanagawa Wave|Kanagawa Lotus AA"* ]]
+  assert_success
+  assert_output --partial "pair=Kanagawa Wave|Kanagawa Lotus AA"
 }
 
 @test "wezterm: the orchestrator's mode file wins over the appearance" {
@@ -394,7 +447,7 @@ LUA
   run env XDG_STATE_HOME="$TMPDIR_TEST/state" \
     nvim --clean --headless -l "$TMPDIR_TEST/stub.lua" "$ROOT/config/wezterm/wezterm.lua"
   echo "$output"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"light-os=Oasis Abyss Dark"* ]]
-  [[ "$output" == *"watched=$TMPDIR_TEST/state/dotfiles-theme/mode"* ]]
+  assert_success
+  assert_output --partial "light-os=Oasis Abyss Dark"
+  assert_output --partial "watched=$TMPDIR_TEST/state/dotfiles-theme/mode"
 }

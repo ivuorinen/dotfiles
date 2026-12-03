@@ -7,8 +7,12 @@
 # the false positives a text matcher invites: a banned command named inside a commit
 # message, a search pattern or omp's commit helper must pass.
 
+# bats file_tags=hooks
+
 setup()
 {
+  load 'test_helper/common'
+  common_setup
   if [ "$(node -p 'process.features.typescript' 2> /dev/null)" = "undefined" ] \
     || ! command -v node > /dev/null; then
     skip "needs Node with TypeScript type stripping (22.18+); CI installs it through mise"
@@ -35,111 +39,111 @@ decide()
 
 @test "git-policy: blocks git commit --no-verify" {
   run decide command 'git commit --no-verify -m "x"'
-  [ "$output" = "blocked" ]
+  assert_output "blocked"
 }
 
 @test "git-policy: blocks git commit -n and a bundled -nm" {
   run decide command 'git commit -n -m "x"'
-  [ "$output" = "blocked" ]
+  assert_output "blocked"
   run decide command 'git commit -nm wip'
-  [ "$output" = "blocked" ]
+  assert_output "blocked"
 }
 
 @test "git-policy: blocks git push --no-verify" {
   run decide command 'git push --no-verify origin main'
-  [ "$output" = "blocked" ]
+  assert_output "blocked"
 }
 
 @test "git-policy: blocks git add -A, . and --all behind global options" {
   run decide command 'git add -A'
-  [ "$output" = "blocked" ]
+  assert_output "blocked"
   run decide command 'git add .'
-  [ "$output" = "blocked" ]
+  assert_output "blocked"
   run decide command 'git -C repo add --all'
-  [ "$output" = "blocked" ]
+  assert_output "blocked"
 }
 
 @test "git-policy: blocks git commit -am" {
   run decide command 'git commit -am "msg"'
-  [ "$output" = "blocked" ]
+  assert_output "blocked"
 }
 
 @test "git-policy: blocks a banned command chained or in a substitution" {
   run decide command 'git status && git add -A'
-  [ "$output" = "blocked" ]
+  assert_output "blocked"
   run decide command 'echo $(git add -A)'
-  [ "$output" = "blocked" ]
+  assert_output "blocked"
 }
 
 @test "git-policy: blocks a banned command run through sh(), bash -c and a Bun template" {
   run decide code 'await sh("git add -A")'
-  [ "$output" = "blocked" ]
+  assert_output "blocked"
   run decide command "bash -c 'git commit --no-verify -m x'"
-  [ "$output" = "blocked" ]
+  assert_output "blocked"
   run decide code 'await $`git add -A`'
-  [ "$output" = "blocked" ]
+  assert_output "blocked"
 }
 
 @test "git-policy: blocks no_verify in omp's commit helper" {
   run decide code 'await d.commit("feat: x", no_verify=True)'
-  [ "$output" = "blocked" ]
+  assert_output "blocked"
   run decide code 'await d.commit("feat: x", { noVerify: true })'
-  [ "$output" = "blocked" ]
+  assert_output "blocked"
 }
 
 @test "git-policy: checks every ctx_batch command" {
   run decide commands $'git log -1\ngit add .'
-  [ "$output" = "blocked" ]
+  assert_output "blocked"
 }
 
 @test "git-policy: blocks a Claude-Session trailer and a session link" {
   run decide command $'git commit -m "feat: x\n\nClaude-Session: abc"'
-  [ "$output" = "blocked" ]
+  assert_output "blocked"
   run decide command 'git commit -m "feat: x" -m "Claude-Session: abc"'
-  [ "$output" = "blocked" ]
+  assert_output "blocked"
   run decide code 'await d.commit("feat: x", ["- body", "", "Claude-Session: abc"])'
-  [ "$output" = "blocked" ]
+  assert_output "blocked"
   run decide command 'gh pr create --body "see claude.ai/code/session_123"'
-  [ "$output" = "blocked" ]
+  assert_output "blocked"
 }
 
 @test "git-policy: allows explicit paths, including ./file" {
   run decide command 'git add config/pi/agent/RULES.md'
-  [ "$output" = "allowed" ]
+  assert_output "allowed"
   run decide command 'git add ./README.md'
-  [ "$output" = "allowed" ]
+  assert_output "allowed"
 }
 
 @test "git-policy: allows a commit message that names a banned command" {
   run decide command 'git commit -m "docs: forbid git add -A and --no-verify"'
-  [ "$output" = "allowed" ]
+  assert_output "allowed"
   run decide code 'await d.commit("feat: block git commit --no-verify", ["- no_verify=True"])'
-  [ "$output" = "allowed" ]
+  assert_output "allowed"
   run decide code 'await d.commit("feat(omp): block Claude-Session: trailers")'
-  [ "$output" = "allowed" ]
+  assert_output "allowed"
 }
 
 @test "git-policy: allows searches for banned commands" {
   run decide command "rg -n 'git add -A' docs"
-  [ "$output" = "allowed" ]
+  assert_output "allowed"
   run decide command "rg -n 'Claude-Session:' docs"
-  [ "$output" = "allowed" ]
+  assert_output "allowed"
   run decide command 'grep -rn no_verify=True docs'
-  [ "$output" = "allowed" ]
+  assert_output "allowed"
 }
 
 @test "git-policy: allows look-alike flags on other subcommands" {
   run decide command 'git commit --amend --no-edit'
-  [ "$output" = "allowed" ]
+  assert_output "allowed"
   run decide command 'git commit --allow-empty -m "x"'
-  [ "$output" = "allowed" ]
+  assert_output "allowed"
   run decide command 'git log -n 5 --grep commit'
-  [ "$output" = "allowed" ]
+  assert_output "allowed"
   run decide command 'git push -n origin main'
-  [ "$output" = "allowed" ]
+  assert_output "allowed"
 }
 
 @test "git-policy: allows a plain commit through omp's helper" {
   run decide code 'await d.commit("feat: x", ["- body"])'
-  [ "$output" = "allowed" ]
+  assert_output "allowed"
 }

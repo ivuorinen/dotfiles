@@ -8,8 +8,12 @@
 # tests/shell-entry-dotfiles.bats), so these tests eval the real blocks lifted
 # out of each file — a revert of any guard fails them.
 
+# bats file_tags=shell
+
 setup()
 {
+  load 'test_helper/common'
+  common_setup
   export DOTFILES_REPO="$PWD"
   BLOCK="$(sed -n '/^# pinentry prompts on this tty/,/^  unset _gpg_ssh_sock$/p' \
     "$DOTFILES_REPO/base/bashrc")"$'\nfi'
@@ -29,8 +33,8 @@ setup()
   # exported as GPG_TTY in IDE subprocesses and BASH_ENV shells.
   run bash -c "unset GPG_TTY; PATH=/usr/bin:/bin; $BLOCK"$'\n''declare -p GPG_TTY 2> /dev/null || echo unset' \
     < /dev/null
-  [ "$status" -eq 0 ]
-  [ "$output" = "unset" ]
+  assert_success
+  assert_output "unset"
 }
 
 @test "fish: GPG_TTY is not exported without a terminal" {
@@ -43,15 +47,15 @@ setup()
   # --no-config: only the extracted block runs, not the developer's config.
   run fish --no-config -c "set -gx GPG_TTY stale"$'\n'"$fish_block"$'\n''set -q GPG_TTY; and echo "[$GPG_TTY]"; or echo unset' \
     < /dev/null
-  [ "$status" -eq 0 ]
-  [ "$output" = "unset" ]
+  assert_success
+  assert_output "unset"
 }
 
 @test "bashrc: sourcing twice registers the prompt hook once" {
   run bash -c "unset SSH_AUTH_SOCK; PROMPT_COMMAND=other; PATH=$STUB:\$PATH"$'\n'"$BLOCK"$'\n'"$BLOCK"$'\n''echo "$PROMPT_COMMAND"' \
     < /dev/null
-  [ "$status" -eq 0 ]
-  [ "$output" = "_gpg_ssh_updatetty;other" ]
+  assert_success
+  assert_output "_gpg_ssh_updatetty;other"
 }
 
 @test "bashrc: an array PROMPT_COMMAND keeps its other elements" {
@@ -59,6 +63,6 @@ setup()
   # only, so the hook joins the first command and the rest stay as they are.
   run bash -c "unset SSH_AUTH_SOCK; PROMPT_COMMAND=(a b); PATH=$STUB:\$PATH"$'\n'"$BLOCK"$'\n''printf "%s|" "${PROMPT_COMMAND[@]}"' \
     < /dev/null
-  [ "$status" -eq 0 ]
-  [ "$output" = "_gpg_ssh_updatetty;a|b|" ]
+  assert_success
+  assert_output "_gpg_ssh_updatetty;a|b|"
 }

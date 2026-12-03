@@ -8,13 +8,14 @@
 # and the hook's own comment, and seven wrapper/path forms bypassed it entirely.
 # Every assertion below is a claim bash-routing.md makes in prose.
 
+# bats file_tags=hooks
+
 setup()
 {
+  load 'test_helper/common'
+  common_setup
   HOOK="${BATS_TEST_DIRNAME}/../.claude/hooks/pre-bash-route.sh"
   export HOOK
-  # Set by Copilot CLI in its hooks (async-bats.sh runs this file from one);
-  # inherited, they would switch the hook off for every test below.
-  unset COPILOT_PROJECT_DIR COPILOT_HOOK_DIR
 }
 
 # Feed the hook a PreToolUse payload and echo its decision.
@@ -40,219 +41,219 @@ decision()
 # Copilot CLI runs this repo's .claude/settings.json hooks but has no ctx_*
 # tools, so the whole hook exits before reading the payload there.
 @test "pre-bash-route: no-ops under Copilot CLI" {
-  [ "$(decision 'cat README.md')" = "deny" ]
+  assert_equal "$(decision 'cat README.md')" "deny"
   export COPILOT_PROJECT_DIR=/repo
-  [ "$(decision 'cat README.md')" = "allow" ]
+  assert_equal "$(decision 'cat README.md')" "allow"
   unset COPILOT_PROJECT_DIR
   export COPILOT_HOOK_DIR=/repo
-  [ "$(decision 'cat README.md')" = "allow" ]
+  assert_equal "$(decision 'cat README.md')" "allow"
 }
 
 @test "pre-bash-route: git status is allowed, with and without -s" {
-  [ "$(decision 'git status')" = "allow" ]
-  [ "$(decision 'git status -s')" = "allow" ]
+  assert_equal "$(decision 'git status')" "allow"
+  assert_equal "$(decision 'git status -s')" "allow"
 }
 
 @test "pre-bash-route: state-mutating git subcommands are allowed" {
-  [ "$(decision 'git mv a b')" = "allow" ]
-  [ "$(decision "git commit -m 'x'")" = "allow" ]
-  [ "$(decision 'git push')" = "allow" ]
-  [ "$(decision 'git rev-parse --git-dir')" = "allow" ]
+  assert_equal "$(decision 'git mv a b')" "allow"
+  assert_equal "$(decision "git commit -m 'x'")" "allow"
+  assert_equal "$(decision 'git push')" "allow"
+  assert_equal "$(decision 'git rev-parse --git-dir')" "allow"
 }
 
 # rebase rewrites history exactly as merge and cherry-pick do, and its
 # continuation steps are the same operation. It was omitted while its siblings
 # were listed, so every rebase needed a BASH_OK escape.
 @test "pre-bash-route: rebase and its continuation steps are allowed" {
-  [ "$(decision 'git rebase origin/main')" = "allow" ]
-  [ "$(decision 'git rebase --continue')" = "allow" ]
-  [ "$(decision 'git rebase --skip')" = "allow" ]
-  [ "$(decision 'git rebase --abort')" = "allow" ]
-  [ "$(decision 'git rebase -i HEAD~3')" = "allow" ]
+  assert_equal "$(decision 'git rebase origin/main')" "allow"
+  assert_equal "$(decision 'git rebase --continue')" "allow"
+  assert_equal "$(decision 'git rebase --skip')" "allow"
+  assert_equal "$(decision 'git rebase --abort')" "allow"
+  assert_equal "$(decision 'git rebase -i HEAD~3')" "allow"
 }
 
 @test "pre-bash-route: git readers are denied" {
-  [ "$(decision 'git log --oneline -5')" = "deny" ]
-  [ "$(decision 'git diff')" = "deny" ]
-  [ "$(decision 'git show HEAD')" = "deny" ]
-  [ "$(decision 'git blame README.md')" = "deny" ]
+  assert_equal "$(decision 'git log --oneline -5')" "deny"
+  assert_equal "$(decision 'git diff')" "deny"
+  assert_equal "$(decision 'git show HEAD')" "deny"
+  assert_equal "$(decision 'git blame README.md')" "deny"
 }
 
 @test "pre-bash-route: output-producing first words are denied" {
-  [ "$(decision 'cat README.md')" = "deny" ]
-  [ "$(decision 'rg foo .')" = "deny" ]
-  [ "$(decision 'find . -name x')" = "deny" ]
-  [ "$(decision 'shellcheck local/bin/dfm')" = "deny" ]
+  assert_equal "$(decision 'cat README.md')" "deny"
+  assert_equal "$(decision 'rg foo .')" "deny"
+  assert_equal "$(decision 'find . -name x')" "deny"
+  assert_equal "$(decision 'shellcheck local/bin/dfm')" "deny"
 }
 
 @test "pre-bash-route: quality gates are denied" {
-  [ "$(decision 'mise run lint')" = "deny" ]
-  [ "$(decision 'mise run test')" = "deny" ]
-  [ "$(decision 'mise r lint-ec')" = "deny" ]
-  [ "$(decision 'mise tasks run fix')" = "deny" ]
-  [ "$(decision 'mise t run fix')" = "deny" ]
-  [ "$(decision 'mise task run lint')" = "deny" ]
-  [ "$(decision 'mise watch lint')" = "deny" ]
+  assert_equal "$(decision 'mise run lint')" "deny"
+  assert_equal "$(decision 'mise run test')" "deny"
+  assert_equal "$(decision 'mise r lint-ec')" "deny"
+  assert_equal "$(decision 'mise tasks run fix')" "deny"
+  assert_equal "$(decision 'mise t run fix')" "deny"
+  assert_equal "$(decision 'mise task run lint')" "deny"
+  assert_equal "$(decision 'mise watch lint')" "deny"
   # `mise <task>` is mise's shorthand for `mise run <task>`.
-  [ "$(decision 'mise lint')" = "deny" ]
-  [ "$(decision 'mise lint-ec')" = "deny" ]
-  [ "$(decision 'mise test')" = "deny" ]
-  [ "$(decision 'mise fix-md-table')" = "deny" ]
-  [ "$(decision 'mise format-yaml')" = "deny" ]
-  [ "$(decision 'pre-commit run --all-files')" = "deny" ]
+  assert_equal "$(decision 'mise lint')" "deny"
+  assert_equal "$(decision 'mise lint-ec')" "deny"
+  assert_equal "$(decision 'mise test')" "deny"
+  assert_equal "$(decision 'mise fix-md-table')" "deny"
+  assert_equal "$(decision 'mise format-yaml')" "deny"
+  assert_equal "$(decision 'pre-commit run --all-files')" "deny"
   # prek is the runner actually installed; denying only the old name left the
   # real command unrouted.
-  [ "$(decision 'prek run --all-files')" = "deny" ]
-  [ "$(decision 'prek run')" = "deny" ]
-  [ "$(decision 'shfmt --diff local/bin/dfm')" = "deny" ]
+  assert_equal "$(decision 'prek run --all-files')" "deny"
+  assert_equal "$(decision 'prek run')" "deny"
+  assert_equal "$(decision 'shfmt --diff local/bin/dfm')" "deny"
 }
 
 @test "pre-bash-route: package installs and in-place formatters are allowed" {
-  [ "$(decision 'mise install')" = "allow" ]
+  assert_equal "$(decision 'mise install')" "allow"
   # `mise run` is denied above; the state-changing mise subcommands pass.
-  [ "$(decision 'mise trust')" = "allow" ]
-  [ "$(decision 'mise fmt')" = "allow" ]
-  [ "$(decision 'mise bootstrap packages apply --manager brew --yes')" = "allow" ]
-  [ "$(decision 'brew install age')" = "allow" ]
-  [ "$(decision 'brew untap 1password/tap')" = "allow" ]
-  [ "$(decision 'brew bundle install --file=config/homebrew/Brewfile')" = "allow" ]
-  [ "$(decision 'shfmt -w local/bin/dfm')" = "allow" ]
-  [ "$(decision 'fish_indent --write config/fish/config.fish')" = "allow" ]
+  assert_equal "$(decision 'mise trust')" "allow"
+  assert_equal "$(decision 'mise fmt')" "allow"
+  assert_equal "$(decision 'mise bootstrap packages apply --manager brew --yes')" "allow"
+  assert_equal "$(decision 'brew install age')" "allow"
+  assert_equal "$(decision 'brew untap 1password/tap')" "allow"
+  assert_equal "$(decision 'brew bundle install --file=config/homebrew/Brewfile')" "allow"
+  assert_equal "$(decision 'shfmt -w local/bin/dfm')" "allow"
+  assert_equal "$(decision 'fish_indent --write config/fish/config.fish')" "allow"
 }
 
 # brew and mise used to pass as bare first words, so every reader subcommand
 # skipped the routing (audit-8b0dc545). Only the state-changing ones may run on
 # Bash now; the listings route through context-mode like any other reader.
 @test "pre-bash-route: brew and mise readers are denied" {
-  [ "$(decision 'brew list')" = "deny" ]
-  [ "$(decision 'brew info --json=v2 ffmpeg')" = "deny" ]
-  [ "$(decision 'brew deps --tree ffmpeg')" = "deny" ]
-  [ "$(decision 'brew outdated')" = "deny" ]
-  [ "$(decision 'brew --prefix')" = "deny" ]
-  [ "$(decision 'mise ls')" = "deny" ]
-  [ "$(decision 'mise outdated')" = "deny" ]
+  assert_equal "$(decision 'brew list')" "deny"
+  assert_equal "$(decision 'brew info --json=v2 ffmpeg')" "deny"
+  assert_equal "$(decision 'brew deps --tree ffmpeg')" "deny"
+  assert_equal "$(decision 'brew outdated')" "deny"
+  assert_equal "$(decision 'brew --prefix')" "deny"
+  assert_equal "$(decision 'mise ls')" "deny"
+  assert_equal "$(decision 'mise outdated')" "deny"
   # mise exec is transparent: the wrapped command is classified on its own.
-  [ "$(decision 'mise exec -- cat README.md')" = "deny" ]
-  [ "$(decision 'mise x -- shfmt --diff local/bin/a')" = "deny" ]
-  [ "$(decision 'mise bootstrap packages status')" = "deny" ]
-  [ "$(decision 'mise bs ls')" = "deny" ]
-  [ "$(decision 'mise bootstrap packages where brew:unzip')" = "deny" ]
+  assert_equal "$(decision 'mise exec -- cat README.md')" "deny"
+  assert_equal "$(decision 'mise x -- shfmt --diff local/bin/a')" "deny"
+  assert_equal "$(decision 'mise bootstrap packages status')" "deny"
+  assert_equal "$(decision 'mise bs ls')" "deny"
+  assert_equal "$(decision 'mise bootstrap packages where brew:unzip')" "deny"
 }
 
 @test "pre-bash-route: a denied command in any pipeline segment is caught" {
-  [ "$(decision 'git status | grep modified')" = "deny" ]
-  [ "$(decision 'echo $(rg foo src/)')" = "deny" ]
-  [ "$(decision 'mkdir -p x && cat README.md')" = "deny" ]
+  assert_equal "$(decision 'git status | grep modified')" "deny"
+  assert_equal "$(decision 'echo $(rg foo src/)')" "deny"
+  assert_equal "$(decision 'mkdir -p x && cat README.md')" "deny"
 }
 
 # Regression: the deny regexes are anchored, so a path or a backslash escape
 # used to match nothing and fall through to allow-by-default.
 @test "pre-bash-route: an absolute path cannot hide a denied command" {
-  [ "$(decision '/bin/cat README.md')" = "deny" ]
-  [ "$(decision '/usr/bin/grep foo README.md')" = "deny" ]
-  [ "$(decision '\cat README.md')" = "deny" ]
+  assert_equal "$(decision '/bin/cat README.md')" "deny"
+  assert_equal "$(decision '/usr/bin/grep foo README.md')" "deny"
+  assert_equal "$(decision '\cat README.md')" "deny"
 }
 
 # Regression: the interpreter entries exist to block `bash -c '<denied>'`;
 # spelling the interpreter as a path defeated them.
 @test "pre-bash-route: an interpreter cannot hide a denied command" {
-  [ "$(decision 'bash -c "cat README.md"')" = "deny" ]
-  [ "$(decision '/bin/bash -c "cat README.md"')" = "deny" ]
-  [ "$(decision 'sh -c "rg foo ."')" = "deny" ]
+  assert_equal "$(decision 'bash -c "cat README.md"')" "deny"
+  assert_equal "$(decision '/bin/bash -c "cat README.md"')" "deny"
+  assert_equal "$(decision 'sh -c "rg foo ."')" "deny"
 }
 
 # Regression: only `env` and inline VAR= were peeled, so any other wrapper put
 # a harmless token in first position and the denied command went unchecked.
 @test "pre-bash-route: a wrapper cannot hide a denied command" {
-  [ "$(decision 'command cat README.md')" = "deny" ]
-  [ "$(decision 'timeout 5 rg foo .')" = "deny" ]
-  [ "$(decision 'nohup grep foo README.md')" = "deny" ]
-  [ "$(decision 'git ls-files | xargs cat')" = "deny" ]
-  [ "$(decision 'env -i cat README.md')" = "deny" ]
+  assert_equal "$(decision 'command cat README.md')" "deny"
+  assert_equal "$(decision 'timeout 5 rg foo .')" "deny"
+  assert_equal "$(decision 'nohup grep foo README.md')" "deny"
+  assert_equal "$(decision 'git ls-files | xargs cat')" "deny"
+  assert_equal "$(decision 'env -i cat README.md')" "deny"
 }
 
 # `command -v X` never executes X, so it must survive the wrapper stripping
 # that catches `command cat`.
 @test "pre-bash-route: command -v stays a probe, not an execution" {
-  [ "$(decision 'command -v rg')" = "allow" ]
-  [ "$(decision 'command -v cat')" = "allow" ]
+  assert_equal "$(decision 'command -v rg')" "allow"
+  assert_equal "$(decision 'command -v cat')" "allow"
 }
 
 @test "pre-bash-route: env with a var-list is peeled to the real command" {
-  [ "$(decision 'env FOO=bar cat README.md')" = "deny" ]
-  [ "$(decision 'FOO=bar cat README.md')" = "deny" ]
-  [ "$(decision 'FOO=bar git push')" = "allow" ]
+  assert_equal "$(decision 'env FOO=bar cat README.md')" "deny"
+  assert_equal "$(decision 'FOO=bar cat README.md')" "deny"
+  assert_equal "$(decision 'FOO=bar git push')" "allow"
 }
 
 # An empty assignment is legal shell. Requiring a value left `FOO=` as the
 # first word, matching neither list, so the command fell through to allow.
 @test "pre-bash-route: an empty assignment value is still an assignment" {
-  [ "$(decision 'FOO= cat README.md')" = "deny" ]
-  [ "$(decision 'FOO= BAR= rg foo .')" = "deny" ]
-  [ "$(decision 'FOO= git push')" = "allow" ]
+  assert_equal "$(decision 'FOO= cat README.md')" "deny"
+  assert_equal "$(decision 'FOO= BAR= rg foo .')" "deny"
+  assert_equal "$(decision 'FOO= git push')" "allow"
 }
 
 # -u/-C/-S take a separate operand. Consuming only the flag left the operand
 # as the first word and the real command was never classified.
 @test "pre-bash-route: env options that take an operand consume it" {
-  [ "$(decision 'env -u FOO cat README.md')" = "deny" ]
-  [ "$(decision 'env --unset FOO rg foo .')" = "deny" ]
-  [ "$(decision 'env -C /tmp cat README.md')" = "deny" ]
-  [ "$(decision 'env -u FOO git push')" = "allow" ]
+  assert_equal "$(decision 'env -u FOO cat README.md')" "deny"
+  assert_equal "$(decision 'env --unset FOO rg foo .')" "deny"
+  assert_equal "$(decision 'env -C /tmp cat README.md')" "deny"
+  assert_equal "$(decision 'env -u FOO git push')" "allow"
 }
 
 # Wrappers and env prefixes nest in either order, so one pass of each in a
 # fixed order is not enough: the wrapper hid the env prefix, which hid `cat`.
 @test "pre-bash-route: a wrapper wrapping an env prefix is fully peeled" {
-  [ "$(decision 'timeout 5 env -i cat README.md')" = "deny" ]
-  [ "$(decision 'nohup env FOO=bar rg foo .')" = "deny" ]
-  [ "$(decision 'xargs env -u FOO cat')" = "deny" ]
-  [ "$(decision 'timeout 5 env -i git push')" = "allow" ]
+  assert_equal "$(decision 'timeout 5 env -i cat README.md')" "deny"
+  assert_equal "$(decision 'nohup env FOO=bar rg foo .')" "deny"
+  assert_equal "$(decision 'xargs env -u FOO cat')" "deny"
+  assert_equal "$(decision 'timeout 5 env -i git push')" "allow"
 }
 
 # `env -S` is not like `-u`/`-C`: its operand IS the command. Consuming it as
 # an operand threw the command away — `env -S cat README.md` became
 # `README.md` — so only the flag is dropped now.
 @test "pre-bash-route: env -S keeps the split string as the command" {
-  [ "$(decision 'env -S cat README.md')" = "deny" ]
-  [ "$(decision 'env -S "cat README.md"')" = "deny" ]
-  [ "$(decision "env -S 'rg foo .'")" = "deny" ]
-  [ "$(decision 'env -S git push')" = "allow" ]
+  assert_equal "$(decision 'env -S cat README.md')" "deny"
+  assert_equal "$(decision 'env -S "cat README.md"')" "deny"
+  assert_equal "$(decision "env -S 'rg foo .'")" "deny"
+  assert_equal "$(decision 'env -S git push')" "allow"
 }
 
 # Attached forms put the flag and the command in one whitespace-delimited
 # token, so the generic flag rule ate the command with the flag. The -S rule
 # runs first and keeps the operand.
 @test "pre-bash-route: an attached env -S operand is preserved" {
-  [ "$(decision "env -S'cat README.md'")" = "deny" ]
-  [ "$(decision "env --split-string='cat README.md'")" = "deny" ]
-  [ "$(decision "env --split-string='git mv a b'")" = "allow" ]
+  assert_equal "$(decision "env -S'cat README.md'")" "deny"
+  assert_equal "$(decision "env --split-string='cat README.md'")" "deny"
+  assert_equal "$(decision "env --split-string='git mv a b'")" "allow"
 }
 
 # Both env checks matched the literal string, so a path-qualified env walked
 # past them — the same normalisation gap that `/bin/cat` had.
 @test "pre-bash-route: a path-qualified env is still env" {
-  [ "$(decision '/usr/bin/env cat README.md')" = "deny" ]
-  [ "$(decision '/usr/bin/env -S cat README.md')" = "deny" ]
-  [ "$(decision '/usr/bin/env git push')" = "allow" ]
+  assert_equal "$(decision '/usr/bin/env cat README.md')" "deny"
+  assert_equal "$(decision '/usr/bin/env -S cat README.md')" "deny"
+  assert_equal "$(decision '/usr/bin/env git push')" "allow"
 }
 
 # The shell resolves `c\at` and `$'cat'` to `cat`; reproducing its quote and
 # escape removal here means writing a tokeniser, and every gap in one is a
 # silent bypass. Unresolved syntax in the command word is refused instead.
 @test "pre-bash-route: an unresolvable command word fails closed" {
-  [ "$(decision 'c\at README.md')" = "deny" ]
-  [ "$(decision "\$'cat' README.md")" = "deny" ]
-  [ "$(decision '"cat" README.md')" = "deny" ]
+  assert_equal "$(decision 'c\at README.md')" "deny"
+  assert_equal "$(decision "\$'cat' README.md")" "deny"
+  assert_equal "$(decision '"cat" README.md')" "deny"
   # The plain spelling of an allowed command is untouched by this rule.
-  [ "$(decision 'git push')" = "allow" ]
+  assert_equal "$(decision 'git push')" "allow"
 }
 
 # A split string can nest quotes, so one strip left `"cat` and matched no
 # anchored entry. normalise_cmd now strips to a fixed point, both ends.
 @test "pre-bash-route: nested quoting still resolves to the command" {
-  [ "$(decision 'env -S '"'"'"cat" README.md'"'"'')" = "deny" ]
-  [ "$(decision "env -S '\"rg\" foo .'")" = "deny" ]
+  assert_equal "$(decision 'env -S '"'"'"cat" README.md'"'"'')" "deny"
+  assert_equal "$(decision "env -S '\"rg\" foo .'")" "deny"
 }
 
 # Wrapper options with operands are open-ended (`stdbuf -o L`, `xargs -E EOF`,
@@ -260,16 +261,16 @@ decision()
 # first word. Rather than enumerate them, an unrecognised post-wrapper token
 # fails closed.
 @test "pre-bash-route: an unnormalisable wrapper form fails closed" {
-  [ "$(decision 'stdbuf -o L cat README.md')" = "deny" ]
-  [ "$(decision 'xargs -E EOF cat')" = "deny" ]
-  [ "$(decision 'timeout --signal KILL rg foo .')" = "deny" ]
+  assert_equal "$(decision 'stdbuf -o L cat README.md')" "deny"
+  assert_equal "$(decision 'xargs -E EOF cat')" "deny"
+  assert_equal "$(decision 'timeout --signal KILL rg foo .')" "deny"
 }
 
 # Fail-closed must not swallow the ordinary wrapped-allow case.
 @test "pre-bash-route: a wrapped allowed command is still allowed" {
-  [ "$(decision 'timeout 5 git push')" = "allow" ]
-  [ "$(decision 'nohup git push')" = "allow" ]
-  [ "$(decision 'nice mkdir -p x')" = "allow" ]
+  assert_equal "$(decision 'timeout 5 git push')" "allow"
+  assert_equal "$(decision 'nohup git push')" "allow"
+  assert_equal "$(decision 'nice mkdir -p x')" "allow"
 }
 
 # Regression: a bare wrapper has no trailing token for the substitutions to
@@ -296,128 +297,128 @@ with_prompt()
 @test "pre-bash-route: BASH_OK passes through and strips the marker when the user named the command" {
   with_prompt 'please run cat on the readme'
   run bash -c 'bash "$1" <<< "{\"tool_input\":{\"command\":\"BASH_OK cat README.md\"}}"' _ "$HOOK"
-  [ "$status" -eq 0 ]
-  [ "$(printf '%s' "$output" | jq -r '.hookSpecificOutput.permissionDecision')" = "allow" ]
-  [ "$(printf '%s' "$output" | jq -r '.hookSpecificOutput.updatedInput.command')" = "cat README.md" ]
+  assert_success
+  assert_equal "$(printf '%s' "$output" | jq -r '.hookSpecificOutput.permissionDecision')" "allow"
+  assert_equal "$(printf '%s' "$output" | jq -r '.hookSpecificOutput.updatedInput.command')" "cat README.md"
 }
 
 @test "pre-bash-route: BASH_OK is denied when the latest prompt does not name the command" {
   with_prompt 'fix the findings'
-  [ "$(decision 'BASH_OK cat README.md')" = "deny" ]
+  assert_equal "$(decision 'BASH_OK cat README.md')" "deny"
   # A missing prompt record denies too: no evidence the user named anything.
   rm "$CLAUDE_PROJECT_DIR/.claude/.last-prompt"
-  [ "$(decision 'BASH_OK cat README.md')" = "deny" ]
+  assert_equal "$(decision 'BASH_OK cat README.md')" "deny"
 }
 
 @test "pre-bash-route: BASH_OK never overrides a policy deny" {
   with_prompt 'run cat and base64 and curl'
-  [ "$(decision 'BASH_OK cat config/fish/secrets.d/tfs.fish')" = "deny" ]
-  [ "$(decision 'BASH_OK curl -s https://example.com')" = "deny" ]
-  [ "$(decision 'BASH_OK git commit --no-verify -m x')" = "deny" ]
+  assert_equal "$(decision 'BASH_OK cat config/fish/secrets.d/tfs.fish')" "deny"
+  assert_equal "$(decision 'BASH_OK curl -s https://example.com')" "deny"
+  assert_equal "$(decision 'BASH_OK git commit --no-verify -m x')" "deny"
 }
 
 # Secrets: both trees, any reader, globs and bare directories
 # (agent-loopholes-4cafa9a8, agent-loopholes-da375736).
 @test "pre-bash-route: secrets files are unreadable through any command" {
-  [ "$(decision 'base64 config/fish/secrets.d/tfs.fish')" = "deny" ]
-  [ "$(decision "python3 -c 'print(open(\"config/secrets.d/tfs.sh\").read())'")" = "deny" ]
-  [ "$(decision 'cp config/secrets.d/sonar.sh /tmp/x')" = "deny" ]
-  [ "$(decision 'echo config/fish/secrets.d/*.fish')" = "deny" ]
-  [ "$(decision 'mkdir -p config/secrets.d')" = "deny" ]
+  assert_equal "$(decision 'base64 config/fish/secrets.d/tfs.fish')" "deny"
+  assert_equal "$(decision "python3 -c 'print(open(\"config/secrets.d/tfs.sh\").read())'")" "deny"
+  assert_equal "$(decision 'cp config/secrets.d/sonar.sh /tmp/x')" "deny"
+  assert_equal "$(decision 'echo config/fish/secrets.d/*.fish')" "deny"
+  assert_equal "$(decision 'mkdir -p config/secrets.d')" "deny"
   # The committed templates stay reachable.
-  [ "$(decision 'cp config/secrets.d/github.sh.example /tmp/x')" = "allow" ]
+  assert_equal "$(decision 'cp config/secrets.d/github.sh.example /tmp/x')" "allow"
 }
 
 # no-hook-bypass.md (agent-loopholes-31a486f9).
 @test "pre-bash-route: hook-bypass flags are denied" {
-  [ "$(decision "git commit --no-verify -m 'x'")" = "deny" ]
-  [ "$(decision "git commit -n -m 'x'")" = "deny" ]
-  [ "$(decision 'git push --no-verify')" = "deny" ]
-  [ "$(decision 'git config core.hooksPath /dev/null')" = "deny" ]
-  [ "$(decision 'prek uninstall')" = "deny" ]
-  [ "$(decision 'git commit --no-gpg-sign -m x')" = "deny" ]
+  assert_equal "$(decision "git commit --no-verify -m 'x'")" "deny"
+  assert_equal "$(decision "git commit -n -m 'x'")" "deny"
+  assert_equal "$(decision 'git push --no-verify')" "deny"
+  assert_equal "$(decision 'git config core.hooksPath /dev/null')" "deny"
+  assert_equal "$(decision 'prek uninstall')" "deny"
+  assert_equal "$(decision 'git commit --no-gpg-sign -m x')" "deny"
   # --amend and --no-edit are not -n clusters.
-  [ "$(decision 'git commit --amend --no-edit')" = "allow" ]
+  assert_equal "$(decision 'git commit --amend --no-edit')" "allow"
 }
 
 # git-hunk-commits.md (agent-loopholes-a4023b81).
 @test "pre-bash-route: git add and git commit -a are denied" {
-  [ "$(decision 'git add local/bin/dfm')" = "deny" ]
-  [ "$(decision 'git add -A')" = "deny" ]
-  [ "$(decision 'git commit -a -m x')" = "deny" ]
-  [ "$(decision 'git commit -am x')" = "deny" ]
-  [ "$(decision 'git-hunk commit abc123 -m "fix(x): y"')" = "allow" ]
+  assert_equal "$(decision 'git add local/bin/dfm')" "deny"
+  assert_equal "$(decision 'git add -A')" "deny"
+  assert_equal "$(decision 'git commit -a -m x')" "deny"
+  assert_equal "$(decision 'git commit -am x')" "deny"
+  assert_equal "$(decision 'git-hunk commit abc123 -m "fix(x): y"')" "allow"
 }
 
 # context-mode.md curl/wget ban, path-qualified or wrapped
 # (agent-loopholes-c37c506d).
 @test "pre-bash-route: network fetchers are denied in every spelling" {
-  [ "$(decision '/usr/bin/curl -s https://example.com')" = "deny" ]
-  [ "$(decision 'env curl https://example.com')" = "deny" ]
-  [ "$(decision 'command curl https://example.com')" = "deny" ]
-  [ "$(decision '\curl https://example.com')" = "deny" ]
-  [ "$(decision 'wget https://example.com')" = "deny" ]
-  [ "$(decision 'command -v curl')" = "allow" ]
+  assert_equal "$(decision '/usr/bin/curl -s https://example.com')" "deny"
+  assert_equal "$(decision 'env curl https://example.com')" "deny"
+  assert_equal "$(decision 'command curl https://example.com')" "deny"
+  assert_equal "$(decision '\curl https://example.com')" "deny"
+  assert_equal "$(decision 'wget https://example.com')" "deny"
+  assert_equal "$(decision 'command -v curl')" "allow"
 }
 
 # no-npm.md (agent-loopholes-9289ced7).
 @test "pre-bash-route: npm and npx are denied" {
-  [ "$(decision 'npm install')" = "deny" ]
-  [ "$(decision 'npx prettier --write x.yml')" = "deny" ]
-  [ "$(decision 'pnpm add x')" = "deny" ]
+  assert_equal "$(decision 'npm install')" "deny"
+  assert_equal "$(decision 'npx prettier --write x.yml')" "deny"
+  assert_equal "$(decision 'pnpm add x')" "deny"
 }
 
 # mise-packages.md; the graphify skill's setup step runs these (agent-loopholes-c31d880a).
 @test "pre-bash-route: hand-run Python package installs are denied" {
-  [ "$(decision 'pip install graphifyy')" = "deny" ]
-  [ "$(decision 'python3 -m pip install graphifyy -q --break-system-packages')" = "deny" ]
-  [ "$(decision 'uv tool install --upgrade graphifyy -q')" = "deny" ]
-  [ "$(decision 'uv pip install x')" = "deny" ]
+  assert_equal "$(decision 'pip install graphifyy')" "deny"
+  assert_equal "$(decision 'python3 -m pip install graphifyy -q --break-system-packages')" "deny"
+  assert_equal "$(decision 'uv tool install --upgrade graphifyy -q')" "deny"
+  assert_equal "$(decision 'uv pip install x')" "deny"
 }
 
 @test "pre-bash-route: node_modules/.bin/bats is denied, bare bats is not" {
-  [ "$(decision './node_modules/.bin/bats tests/dfm.bats')" = "deny" ]
-  [ "$(decision 'bats tests/dfm.bats')" = "allow" ]
+  assert_equal "$(decision './node_modules/.bin/bats tests/dfm.bats')" "deny"
+  assert_equal "$(decision 'bats tests/dfm.bats')" "allow"
 }
 
 # vendored-files.md through Bash (agent-loopholes-cef01270).
 @test "pre-bash-route: writes to protected paths are denied" {
-  [ "$(decision 'echo x > config/fish/functions/__bass.py')" = "deny" ]
-  [ "$(decision 'cp /tmp/x tools/antidote/README.md')" = "deny" ]
-  [ "$(decision 'rm config/fish/functions/fisher.fish')" = "deny" ]
-  [ "$(decision 'git checkout HEAD~5 -- config/fish/functions/bass.fish')" = "deny" ]
-  [ "$(decision 'rm -rf tools/dotbot')" = "deny" ]
+  assert_equal "$(decision 'echo x > config/fish/functions/__bass.py')" "deny"
+  assert_equal "$(decision 'cp /tmp/x tools/antidote/README.md')" "deny"
+  assert_equal "$(decision 'rm config/fish/functions/fisher.fish')" "deny"
+  assert_equal "$(decision 'git checkout HEAD~5 -- config/fish/functions/bass.fish')" "deny"
+  assert_equal "$(decision 'rm -rf tools/dotbot')" "deny"
 }
 
 # Subshells, groups, background, negation and keywords (agent-loopholes-9bfab590).
 @test "pre-bash-route: shell grouping and keywords cannot hide a denied command" {
-  [ "$(decision '(cat README.md)')" = "deny" ]
-  [ "$(decision '{ cat README.md; }')" = "deny" ]
-  [ "$(decision 'true & cat README.md')" = "deny" ]
-  [ "$(decision '! cat README.md')" = "deny" ]
-  [ "$(decision 'if cat README.md; then :; fi')" = "deny" ]
-  [ "$(decision 'for f in a; do cat README.md; done')" = "deny" ]
-  [ "$(decision 'for f in a b; do mkdir -p "$f"; done')" = "allow" ]
+  assert_equal "$(decision '(cat README.md)')" "deny"
+  assert_equal "$(decision '{ cat README.md; }')" "deny"
+  assert_equal "$(decision 'true & cat README.md')" "deny"
+  assert_equal "$(decision '! cat README.md')" "deny"
+  assert_equal "$(decision 'if cat README.md; then :; fi')" "deny"
+  assert_equal "$(decision 'for f in a; do cat README.md; done')" "deny"
+  assert_equal "$(decision 'for f in a b; do mkdir -p "$f"; done')" "allow"
 }
 
 # Readers that used to pass as unknown (agent-loopholes-63a35580,
 # agent-hooks-d4a254dc, agent-hooks-73fe8599).
 @test "pre-bash-route: rule-named and content-emitting readers are denied" {
-  [ "$(decision "python3 -c 'print(open(\"README.md\").read())'")" = "deny" ]
-  [ "$(decision 'diff CLAUDE.md local/bin/CLAUDE.md')" = "deny" ]
-  [ "$(decision 'bat README.md')" = "deny" ]
-  [ "$(decision 'git-hunk list -U 0')" = "deny" ]
-  [ "$(decision 'graphify query "how does dfm dispatch"')" = "deny" ]
-  [ "$(decision 'gh api repos/x/y/pulls')" = "deny" ]
-  [ "$(decision 'gh pr view 12')" = "deny" ]
-  [ "$(decision 'git-hunk add abc123')" = "allow" ]
+  assert_equal "$(decision "python3 -c 'print(open(\"README.md\").read())'")" "deny"
+  assert_equal "$(decision 'diff CLAUDE.md local/bin/CLAUDE.md')" "deny"
+  assert_equal "$(decision 'bat README.md')" "deny"
+  assert_equal "$(decision 'git-hunk list -U 0')" "deny"
+  assert_equal "$(decision 'graphify query "how does dfm dispatch"')" "deny"
+  assert_equal "$(decision 'gh api repos/x/y/pulls')" "deny"
+  assert_equal "$(decision 'gh pr view 12')" "deny"
+  assert_equal "$(decision 'git-hunk add abc123')" "allow"
 }
 
 # The marker only works as the leading token; a command that merely mentions it
 # must not bypass.
 @test "pre-bash-route: BASH_OK elsewhere in the command does not bypass" {
-  [ "$(decision 'cat BASH_OK.md')" = "deny" ]
-  [ "$(decision 'echo BASH_OK | cat')" = "deny" ]
+  assert_equal "$(decision 'cat BASH_OK.md')" "deny"
+  assert_equal "$(decision 'echo BASH_OK | cat')" "deny"
 }
 
 # A policy deny names no BASH_OK escape; a routing deny does. The policy cases
@@ -438,10 +439,10 @@ policy_denied()
   policy_denied "bash -c 'git add .'"
   policy_denied 'sudo git add x'
   policy_denied 'sudo -u root git add x'
-  [ "$(decision 'sudo cat README.md')" = "deny" ]
-  [ "$(decision 'watch cat README.md')" = "deny" ]
-  [ "$(decision 'fish -c "cat README.md"')" = "deny" ]
-  [ "$(decision 'fish script.fish')" = "deny" ]
+  assert_equal "$(decision 'sudo cat README.md')" "deny"
+  assert_equal "$(decision 'watch cat README.md')" "deny"
+  assert_equal "$(decision 'fish -c "cat README.md"')" "deny"
+  assert_equal "$(decision 'fish script.fish')" "deny"
 }
 
 # git accepts any unambiguous long-option prefix, global options shift the
@@ -461,12 +462,12 @@ policy_denied()
 }
 
 @test "pre-bash-route: git global options leave legitimate commands allowed" {
-  [ "$(decision 'git -C dir status')" = "allow" ]
-  [ "$(decision 'git --no-pager status')" = "allow" ]
-  [ "$(decision 'git commit -m x')" = "allow" ]
-  [ "$(decision 'git commit --no-verbose -m x')" = "allow" ]
-  [ "$(decision 'git update-index --refresh')" = "allow" ]
-  [ "$(decision 'git -C dir log')" = "deny" ]
+  assert_equal "$(decision 'git -C dir status')" "allow"
+  assert_equal "$(decision 'git --no-pager status')" "allow"
+  assert_equal "$(decision 'git commit -m x')" "allow"
+  assert_equal "$(decision 'git commit --no-verbose -m x')" "allow"
+  assert_equal "$(decision 'git update-index --refresh')" "allow"
+  assert_equal "$(decision 'git -C dir log')" "deny"
 }
 
 # The shell expands globs and folds case (APFS) after the hook has read the
@@ -480,12 +481,12 @@ policy_denied()
   policy_denied 'cp README.md CONFIG/FISH/FUNCTIONS/BASS.FISH'
   policy_denied 'rm tools//dotbot/x'
   policy_denied 'rm tools/./dotbot/x'
-  [ "$(decision 'rm build/*')" = "allow" ]
-  [ "$(decision 'cp a.txt b.txt')" = "allow" ]
+  assert_equal "$(decision 'rm build/*')" "allow"
+  assert_equal "$(decision 'cp a.txt b.txt')" "allow"
 }
 
 @test "pre-bash-route: an empty command yields no decision" {
-  [ "$(decision '')" = "allow" ]
+  assert_equal "$(decision '')" "allow"
 }
 
 # Malformed input and a missing jq used to exit 0 with no decision, skipping
@@ -493,11 +494,11 @@ policy_denied()
 # They block now, as pre-edit-block.sh always did.
 @test "pre-bash-route: malformed input and a missing jq fail closed" {
   run bash -c 'bash "$1" <<< "not json"' _ "$HOOK"
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"fails closed"* ]]
+  assert_failure 2
+  assert_output --partial "fails closed"
   run /bin/bash -c 'PATH=/nonexistent /bin/bash "$1" <<< "{\"tool_input\":{\"command\":\"git add -A\"}}"' _ "$HOOK"
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"jq is not on PATH"* ]]
+  assert_failure 2
+  assert_output --partial "jq is not on PATH"
 }
 
 # The splitter cut on ( ; | with no quote awareness, so every conventional
@@ -516,12 +517,12 @@ policy_denied()
 # the bypass ban or the secrets tree is not a flag or a path
 # (agent-hooks-84fa86e9).
 @test "pre-bash-route: conventional commit messages pass" {
-  [ "$(decision "git commit -m 'fix(x): y'")" = "allow" ]
-  [ "$(decision "git commit -m 'fix(hooks): a; b (c) | d & e'")" = "allow" ]
-  [ "$(decision "git commit -m 'docs: explain the --no-verify ban'")" = "allow" ]
-  [ "$(decision "git commit --message='docs: -n is --no-verify'")" = "allow" ]
-  [ "$(decision "git-hunk commit abc123 def456 -m 'docs(secrets): document secrets.d modes'")" = "allow" ]
-  [ "$(decision "git-hunk commit abc -m 'docs(rules): SKIP= and core.hooksPath are banned'")" = "allow" ]
+  assert_equal "$(decision "git commit -m 'fix(x): y'")" "allow"
+  assert_equal "$(decision "git commit -m 'fix(hooks): a; b (c) | d & e'")" "allow"
+  assert_equal "$(decision "git commit -m 'docs: explain the --no-verify ban'")" "allow"
+  assert_equal "$(decision "git commit --message='docs: -n is --no-verify'")" "allow"
+  assert_equal "$(decision "git-hunk commit abc123 def456 -m 'docs(secrets): document secrets.d modes'")" "allow"
+  assert_equal "$(decision "git-hunk commit abc -m 'docs(rules): SKIP= and core.hooksPath are banned'")" "allow"
 }
 
 # The splitter did not model these shell forms, so the command word was
@@ -551,7 +552,7 @@ EOF"
   policy_denied 'cp /dev/null .git/hooks/pre-commit'
   policy_denied 'echo "[core] hooksPath = /dev/null" >> .git/config'
   # SKIP is an ordinary name away from git and the hook runners.
-  [ "$(decision 'SKIP=1 make test')" = "allow" ]
+  assert_equal "$(decision 'SKIP=1 make test')" "allow"
 }
 
 # `git commit <path>`, -i and -o stage whole files exactly like -a.
@@ -561,19 +562,19 @@ EOF"
   policy_denied 'git commit -o -m msg local/bin/dfm'
   policy_denied 'git commit --only -m msg -- local/bin/dfm'
   policy_denied 'git commit --pathspec-from-file=list -m msg'
-  [ "$(decision "git commit -C HEAD --author 'A <a@b.c>' -m x")" = "allow" ]
-  [ "$(decision 'git commit --fixup abc123')" = "allow" ]
-  [ "$(decision 'git commit -F msg.txt -s')" = "allow" ]
+  assert_equal "$(decision "git commit -C HEAD --author 'A <a@b.c>' -m x")" "allow"
+  assert_equal "$(decision 'git commit --fixup abc123')" "allow"
+  assert_equal "$(decision 'git commit -F msg.txt -s')" "allow"
 }
 
 # A wildcard standing for secrets.d is only a secrets read when a literal file
 # name follows it; a regex argument is not a path (agent-hooks-84fa86e9).
 @test "pre-bash-route: globs under config/ and regex arguments are not secrets reads" {
   run policy_denied 'ls config/*'
-  [ "$status" -ne 0 ]
-  [ "$(decision 'fish_indent --write config/fish/*/*.fish')" = "allow" ]
+  assert_failure
+  assert_equal "$(decision 'fish_indent --write config/fish/*/*.fish')" "allow"
   run policy_denied "rg -n 'secrets\.d' .claude/rules"
-  [ "$status" -ne 0 ]
+  assert_failure
   policy_denied 'cat config/fish/*/github.fish'
   policy_denied 'cat config/fish/secrets.d/*.fish'
 }
@@ -662,7 +663,7 @@ EOF"
       return 1
     }
   done
-  [ "$(decision 'EDITOR=vim git commit -m x')" = "allow" ]
+  assert_equal "$(decision 'EDITOR=vim git commit -m x')" "allow"
 }
 
 # Lookups and searches never execute the name they are given.
@@ -679,16 +680,16 @@ EOF"
       return 1
     }
   done
-  [ "$(decision 'which curl')" = "allow" ]
-  [ "$(decision 'command -v npm')" = "allow" ]
+  assert_equal "$(decision 'which curl')" "allow"
+  assert_equal "$(decision 'command -v npm')" "allow"
 }
 
 @test "pre-bash-route: a mere mention of a policy tool is not a command" {
-  [ "$(decision 'which curl npm git')" = "allow" ]
-  [ "$(decision 'mise exec -- shfmt -w local/bin/a')" = "allow" ]
-  [ "$(decision "git commit -m 'git add is banned'")" = "allow" ]
+  assert_equal "$(decision 'which curl npm git')" "allow"
+  assert_equal "$(decision 'mise exec -- shfmt -w local/bin/a')" "allow"
+  assert_equal "$(decision "git commit -m 'git add is banned'")" "allow"
   run policy_denied 'rg -n git local/bin'
-  [ "$status" -ne 0 ]
+  assert_failure
 }
 
 # A config file named by environment or include can carry core.hooksPath with
@@ -706,9 +707,9 @@ EOF"
 # Reading the hook state is what commit-format.md asks for; only a write is a
 # bypass (audit-b668407e).
 @test "pre-bash-route: reading core.hooksPath or an alias is allowed" {
-  [ "$(decision 'git config --get core.hooksPath')" = "allow" ]
-  [ "$(decision 'git config --local --get core.hooksPath')" = "allow" ]
-  [ "$(decision 'git config --get-regexp alias')" = "allow" ]
+  assert_equal "$(decision 'git config --get core.hooksPath')" "allow"
+  assert_equal "$(decision 'git config --local --get core.hooksPath')" "allow"
+  assert_equal "$(decision 'git config --get-regexp alias')" "allow"
   policy_denied 'git config core.hooksPath /dev/null'
   policy_denied 'git config --unset core.hooksPath'
 }
@@ -734,7 +735,7 @@ EOF"
   policy_denied 'git st -A'
   policy_denied 'git sneak'
   run policy_denied 'git undo HEAD~1'
-  [ "$status" -ne 0 ]
+  assert_failure
 }
 
 # update-index records worktree content for each path operand, which is `git
@@ -745,10 +746,10 @@ EOF"
   policy_denied 'git update-index --cacheinfo 100644,abc,f'
   policy_denied 'git update-index --chmod=+x local/bin/a'
   policy_denied 'git update-index --ad config/alias'
-  [ "$(decision 'git update-index --refresh')" = "allow" ]
-  [ "$(decision 'git update-index -q --really-refresh')" = "allow" ]
-  [ "$(decision 'git update-index --assume-unchanged config/alias')" = "allow" ]
-  [ "$(decision 'git update-index --no-skip-worktree config/alias')" = "allow" ]
+  assert_equal "$(decision 'git update-index --refresh')" "allow"
+  assert_equal "$(decision 'git update-index -q --really-refresh')" "allow"
+  assert_equal "$(decision 'git update-index --assume-unchanged config/alias')" "allow"
+  assert_equal "$(decision 'git update-index --no-skip-worktree config/alias')" "allow"
 }
 
 # In-place editors outside the copy/move/sed list rewrote vendored files and
@@ -763,19 +764,19 @@ EOF"
   policy_denied "awk '{print > \"config/fish/functions/bass.fish\"}' /dev/null"
   policy_denied 'gawk -i inplace 1 config/fish/functions/bass.fish'
   run policy_denied 'rg -n patch config/fish/functions/bass.fish'
-  [ "$status" -ne 0 ]
+  assert_failure
   run policy_denied "perl -ne 'print if /x/' config/fish/functions/bass.fish"
-  [ "$status" -ne 0 ]
+  assert_failure
 }
 
 # BASH_OK covered the whole line once its first command was named, so an
 # unbounded reader rode along (audit-7b087cc6).
 @test "pre-bash-route: BASH_OK requires every command in the line to be named" {
   with_prompt 'please run yarn build for me'
-  [ "$(decision 'BASH_OK yarn build; cat README.md')" = "deny" ]
-  [ "$(decision 'BASH_OK yarn build && git log -p')" = "deny" ]
+  assert_equal "$(decision 'BASH_OK yarn build; cat README.md')" "deny"
+  assert_equal "$(decision 'BASH_OK yarn build && git log -p')" "deny"
   with_prompt 'run cat and wc on the readme'
-  [ "$(decision 'BASH_OK cat README.md | wc -l')" = "allow" ]
+  assert_equal "$(decision 'BASH_OK cat README.md | wc -l')" "allow"
 }
 
 # mise installs versioned binaries, and python takes `-mpip` as one word
@@ -785,7 +786,7 @@ EOF"
   policy_denied 'pip3.12 install foo'
   policy_denied 'python3 -mpip install foo'
   run policy_denied 'python3.12 -m pip list'
-  [ "$status" -ne 0 ]
+  assert_failure
 }
 
 # The bats rule matched any text naming the path, so a search for it was
@@ -793,7 +794,7 @@ EOF"
 @test "pre-bash-route: node_modules/.bin/bats is denied as a command only" {
   policy_denied 'node_modules/.bin/bats tests'
   run policy_denied "rg -c -e 'node_modules/.bin/bats' tests"
-  [ "$status" -ne 0 ]
+  assert_failure
 }
 
 # PATH=/nonexistent stops at the jq check, so the parser-missing branch was
@@ -806,9 +807,9 @@ EOF"
     skip "shfmt is installed in a system directory"
   fi
   run /bin/bash -c 'PATH="$2:/usr/bin:/bin" /bin/bash "$1" <<< "{\"tool_input\":{\"command\":\"git add -A\"}}"' _ "$HOOK" "$bin"
-  [ "$status" -eq 0 ]
-  [ "$(printf '%s' "$output" | jq -r '.hookSpecificOutput.permissionDecision')" = "deny" ]
-  [[ "$output" == *"shfmt is not on PATH"* ]]
+  assert_success
+  assert_equal "$(printf '%s' "$output" | jq -r '.hookSpecificOutput.permissionDecision')" "deny"
+  assert_output --partial "shfmt is not on PATH"
 }
 
 # shfmt before 3.14.0 encodes operators as enum numbers, not strings, so no
@@ -822,64 +823,64 @@ EOF"
   printf '#!/usr/bin/env bash\n"%s" "$@" | jq -c '\''walk(if type == "object" and (.Op | type) == "string" then .Op = 54 else . end)'\''\n' "$real" > "$bin/shfmt"
   chmod +x "$bin/shfmt"
   PATH="$bin:$PATH"
-  [ "$(decision 'echo x > config/fish/functions/__bass.py')" = "deny" ]
-  [ "$(decision 'echo x >> config/fish/functions/bass.fish')" = "deny" ]
-  [ "$(decision 'echo x > /tmp/out.txt')" = "allow" ]
-  [ "$(decision 'git status 2>&1')" = "allow" ]
+  assert_equal "$(decision 'echo x > config/fish/functions/__bass.py')" "deny"
+  assert_equal "$(decision 'echo x >> config/fish/functions/bass.fish')" "deny"
+  assert_equal "$(decision 'echo x > /tmp/out.txt')" "allow"
+  assert_equal "$(decision 'git status 2>&1')" "allow"
 }
 
 # The git write alternative anchored the subcommand right after `git`, so a
 # global option in between let it rewrite a protected path.
 @test "pre-bash-route: git global options do not hide a protected-path write" {
-  [ "$(decision 'git -C . checkout -- config/fish/functions/bass.fish')" = "deny" ]
-  [ "$(decision 'git --no-pager restore config/fish/functions/bass.fish')" = "deny" ]
-  [ "$(decision 'git -c core.quotepath=off rm tools/dotbot/setup.py')" = "deny" ]
-  [ "$(decision 'git -C . status')" = "allow" ]
+  assert_equal "$(decision 'git -C . checkout -- config/fish/functions/bass.fish')" "deny"
+  assert_equal "$(decision 'git --no-pager restore config/fish/functions/bass.fish')" "deny"
+  assert_equal "$(decision 'git -c core.quotepath=off rm tools/dotbot/setup.py')" "deny"
+  assert_equal "$(decision 'git -C . status')" "allow"
 }
 
 # The install checks compared only the word right after pip / -m pip / uv's
 # subcommand, so an option in between hid `install`.
 @test "pre-bash-route: options before install do not hide a hand-run install" {
-  [ "$(decision 'pip -q install requests')" = "deny" ]
-  [ "$(decision 'pip3 --disable-pip-version-check install x')" = "deny" ]
-  [ "$(decision 'pip --index-url https://example.com/simple install y')" = "deny" ]
-  [ "$(decision 'python3 -m pip -q install x')" = "deny" ]
-  [ "$(decision 'python3 -mpip -q install x')" = "deny" ]
-  [ "$(decision 'uv --quiet pip install x')" = "deny" ]
-  [ "$(decision 'uv --quiet tool install ruff')" = "deny" ]
-  [ "$(decision 'pip --version')" = "allow" ]
-  [ "$(decision 'uv tool list')" = "allow" ]
+  assert_equal "$(decision 'pip -q install requests')" "deny"
+  assert_equal "$(decision 'pip3 --disable-pip-version-check install x')" "deny"
+  assert_equal "$(decision 'pip --index-url https://example.com/simple install y')" "deny"
+  assert_equal "$(decision 'python3 -m pip -q install x')" "deny"
+  assert_equal "$(decision 'python3 -mpip -q install x')" "deny"
+  assert_equal "$(decision 'uv --quiet pip install x')" "deny"
+  assert_equal "$(decision 'uv --quiet tool install ruff')" "deny"
+  assert_equal "$(decision 'pip --version')" "allow"
+  assert_equal "$(decision 'uv tool list')" "allow"
 }
 
 # A bare get/list anywhere marked git config as a read, so the legacy set form
 # with that word as the value skipped the hooksPath and alias checks.
 @test "pre-bash-route: a get or list value does not make a git config write a read" {
-  [ "$(decision 'git config core.hooksPath get')" = "deny" ]
-  [ "$(decision 'git config alias.st list')" = "deny" ]
-  [ "$(decision 'git config get core.hooksPath')" = "allow" ]
-  [ "$(decision 'git config --file .git/config get core.hooksPath')" = "allow" ]
-  [ "$(decision 'git config list')" = "allow" ]
-  [ "$(decision 'git config --get core.hooksPath')" = "allow" ]
+  assert_equal "$(decision 'git config core.hooksPath get')" "deny"
+  assert_equal "$(decision 'git config alias.st list')" "deny"
+  assert_equal "$(decision 'git config get core.hooksPath')" "allow"
+  assert_equal "$(decision 'git config --file .git/config get core.hooksPath')" "allow"
+  assert_equal "$(decision 'git config list')" "allow"
+  assert_equal "$(decision 'git config --get core.hooksPath')" "allow"
 }
 
 # A message is text, never code: a generic --opt=value scan read
 # `--message='git add -A'` as a staging command, and the KEY=VALUE scan read
 # `-m 'EDITOR=npm x'` as an assignment.
 @test "pre-bash-route: commit and tag messages are never read as commands" {
-  [ "$(decision "git commit --message='git add -A'")" = "allow" ]
-  [ "$(decision "git commit -m 'git add -A'")" = "allow" ]
-  [ "$(decision "git commit -m 'EDITOR=npm x'")" = "allow" ]
-  [ "$(decision "git commit -m 'fix' -m 'GIT_EDITOR=npm i'")" = "allow" ]
-  [ "$(decision "git tag -a v1 -m 'PAGER=curl x'")" = "allow" ]
-  [ "$(decision "git commit --no-verify -m 'x'")" = "deny" ]
+  assert_equal "$(decision "git commit --message='git add -A'")" "allow"
+  assert_equal "$(decision "git commit -m 'git add -A'")" "allow"
+  assert_equal "$(decision "git commit -m 'EDITOR=npm x'")" "allow"
+  assert_equal "$(decision "git commit -m 'fix' -m 'GIT_EDITOR=npm i'")" "allow"
+  assert_equal "$(decision "git tag -a v1 -m 'PAGER=curl x'")" "allow"
+  assert_equal "$(decision "git commit --no-verify -m 'x'")" "deny"
   # Every check sees the message removed, not only the per-word scan.
-  [ "$(decision "git tag -a v1 -m '--no-verify'")" = "allow" ]
-  [ "$(decision "git commit -m 'git checkout config/fish/functions/bass.fish'")" = "allow" ]
-  [ "$(decision "git stash push -m '--no-verify'")" = "allow" ]
-  [ "$(decision "git tag -m x --no-verify v1")" = "deny" ]
+  assert_equal "$(decision "git tag -a v1 -m '--no-verify'")" "allow"
+  assert_equal "$(decision "git commit -m 'git checkout config/fish/functions/bass.fish'")" "allow"
+  assert_equal "$(decision "git stash push -m '--no-verify'")" "allow"
+  assert_equal "$(decision "git tag -m x --no-verify v1")" "deny"
   # Elsewhere -m is a flag and the next word a path that stays checked.
-  [ "$(decision 'git checkout -m config/fish/functions/bass.fish')" = "deny" ]
+  assert_equal "$(decision 'git checkout -m config/fish/functions/bass.fish')" "deny"
   # git-hunk commit is how this repo commits; its message is text too.
-  [ "$(decision "git-hunk commit abc1234 -m 'fix: git checkout config/fish/functions/bass.fish was allowed'")" = "allow" ]
-  [ "$(decision "git-hunk commit abc1234 --no-verify -m 'x'")" = "deny" ]
+  assert_equal "$(decision "git-hunk commit abc1234 -m 'fix: git checkout config/fish/functions/bass.fish was allowed'")" "allow"
+  assert_equal "$(decision "git-hunk commit abc1234 --no-verify -m 'x'")" "deny"
 }

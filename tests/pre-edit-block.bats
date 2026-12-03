@@ -8,16 +8,17 @@
 # here is absolute. A bare "tools/dotbot/x" would not match, and a test using one
 # would pass while proving nothing.
 
+# bats file_tags=hooks
+
 bats_require_minimum_version 1.5.0
 
 setup()
 {
+  load 'test_helper/common'
+  common_setup
   HOOK="${BATS_TEST_DIRNAME}/../.claude/hooks/pre-edit-block.sh"
   REPO=/home/someone/.dotfiles
   export HOOK REPO
-  # Set by Copilot CLI in its hooks; inherited, they would turn every refusal
-  # below into Copilot's JSON deny (exit 0).
-  unset COPILOT_PROJECT_DIR COPILOT_HOOK_DIR
 }
 
 # Feed the hook a PreToolUse payload for one file path and tool.
@@ -44,7 +45,7 @@ copilot_patch()
 
 @test "pre-edit-block: blocks vendored files" {
   run -2 decide "$REPO/config/fish/functions/bass.fish"
-  [[ "$output" == *"do not edit it in place"* ]]
+  assert_output --partial "do not edit it in place"
 }
 
 # fzf is no longer vendored: its shell integration comes from the mise binary,
@@ -66,20 +67,20 @@ copilot_patch()
   run -2 decide "$REPO/config/fish/functions/__bass.py"
   run -2 decide "$REPO/config/fish/functions/__z_add.fish"
   run -2 decide "$REPO/config/fish/functions/__z_clean.fish"
-  [[ "$output" == *"vendored-files.md"* ]]
+  assert_output --partial "vendored-files.md"
 }
 
 @test "pre-edit-block: blocks files inside git submodules" {
   run -2 decide "$REPO/tools/dotbot/src/dotbot/cli.py"
   run -2 decide "$REPO/tools/antidote/functions/antidote"
-  [[ "$output" == *"submodule"* ]]
+  assert_output --partial "submodule"
   run -2 decide "$REPO/config/cheat/cheatsheets/tldr/tldr/umask"
   run -2 decide "$REPO/config/cheat/cheatsheets/community/foo"
 }
 
 @test "pre-edit-block: blocks edits to real secrets.d fish files" {
   run -2 decide "$REPO/config/fish/secrets.d/github.fish"
-  [[ "$output" == *"gitignored"* ]]
+  assert_output --partial "gitignored"
 }
 
 # The .example files are the committed templates — they are the one thing in
@@ -98,7 +99,7 @@ copilot_patch()
 # one is as forbidden as writing it.
 @test "pre-edit-block: blocks reading a real secrets.d fish file" {
   run -2 decide "$REPO/config/fish/secrets.d/github.fish" Read
-  [[ "$output" == *"contains secrets"* ]]
+  assert_output --partial "contains secrets"
 }
 
 @test "pre-edit-block: allows reading the secrets.d example" {
@@ -147,7 +148,7 @@ search()
   # shellcheck disable=SC2030,SC2031
   export CLAUDE_PROJECT_DIR="$REPO"
   run -2 search Grep "config/fish" "**/github.fish"
-  [[ "$output" == *"overrides ripgrep's ignore rules"* ]]
+  assert_output --partial "overrides ripgrep's ignore rules"
   run -2 search Grep "$REPO/config" "*.sh"
   run -2 search Grep "$REPO" "*.fish"
   run -2 search Grep "" "*.fish"
@@ -175,7 +176,7 @@ search()
 # waved through, so a schema change surfaces as a block instead of silence.
 @test "pre-edit-block: refuses a payload with no file_path" {
   run -2 bash -c 'bash "$1" <<< "{\"tool_name\":\"Edit\"}"' _ "$HOOK"
-  [[ "$output" == *"invalid hook payload"* ]]
+  assert_output --partial "invalid hook payload"
   run -2 bash -c 'bash "$1" <<< "not json at all"' _ "$HOOK"
 }
 
@@ -184,7 +185,7 @@ search()
 @test "pre-edit-block: guards Copilot CLI's path field" {
   run -0 copilot_tool Read "{\"path\": \"$REPO/AGENTS.md\", \"view_range\": [1, 5]}"
   run -2 copilot_tool Read "{\"path\": \"$REPO/config/fish/secrets.d/github.fish\"}"
-  [[ "$output" == *"do not read"* ]]
+  assert_output --partial "do not read"
   run -0 copilot_tool Write "{\"path\": \"$REPO/notes/new.md\", \"file_text\": \"x\"}"
   run -2 copilot_tool Edit "{\"path\": \"$REPO/config/fish/functions/bass.fish\"}"
 }
@@ -197,7 +198,7 @@ search()
   run -0 copilot_tool Grep "{\"pattern\": \"x\", \"paths\": \"$REPO\"}"
   run -2 copilot_tool Grep "{\"pattern\": \"x\", \"paths\": \"$REPO/config/fish/secrets.d\"}"
   run -2 copilot_tool Grep "{\"pattern\": \"x\", \"paths\": \"$REPO/config/fish\", \"glob\": \"*.fish\"}"
-  [[ "$output" == *"overrides ripgrep's ignore rules"* ]]
+  assert_output --partial "overrides ripgrep's ignore rules"
   run -2 copilot_tool Grep "{\"pattern\": \"x\", \"paths\": [\"$REPO/local/bin\", \"$REPO/config\"], \"glob\": \"*.sh\"}"
   run -0 copilot_tool Glob "{\"pattern\": \"**/*.md\", \"paths\": \"$REPO\"}"
   run -2 copilot_tool Glob "{\"pattern\": \"*\", \"paths\": \"$REPO/config/secrets.d\"}"
@@ -210,15 +211,15 @@ search()
   run -0 copilot_patch "*** Begin Patch${nl}*** Update File: $REPO/notes/a.md${nl}@@${nl}-x${nl}+y${nl}*** End Patch"
   run -0 copilot_patch "*** Begin Patch${nl}*** Add File: $REPO/notes/b.md${nl}+hello${nl}*** End Patch"
   run -2 copilot_patch "*** Begin Patch${nl}*** Add File: $REPO/config/fish/secrets.d/github.fish${nl}+x${nl}*** End Patch"
-  [[ "$output" == *"holds credentials"* ]]
+  assert_output --partial "holds credentials"
   run -2 copilot_patch "*** Begin Patch${nl}*** Update File: $REPO/notes/a.md${nl}@@${nl}-x${nl}+y${nl}*** Update File: $REPO/tools/dotbot/x.py${nl}@@${nl}-a${nl}+b${nl}*** End Patch"
-  [[ "$output" == *"vendored or inside a submodule"* ]]
+  assert_output --partial "vendored or inside a submodule"
   run -2 copilot_patch "*** Begin Patch${nl}*** Update File: $REPO/notes/a.md${nl}*** Move to: $REPO/config/secrets.d/x${nl}*** End Patch"
   run -2 copilot_patch "*** Begin Patch${nl}*** Delete File: $REPO/config/fish/functions/bass.fish${nl}*** End Patch"
   run -2 copilot_patch "*** Begin Patch${nl}  *** Update File: $REPO/config/fish/secrets.d/github.fish${nl}*** End Patch"
   # No file header at all: nothing to check, so it fails closed.
   run -2 copilot_patch "*** Begin Patch${nl}*** End Patch"
-  [[ "$output" == *"invalid hook payload"* ]]
+  assert_output --partial "invalid hook payload"
 }
 
 # Copilot treats a failing hook (exit 2) as a deny with no reason attached, so
@@ -226,10 +227,10 @@ search()
 @test "pre-edit-block: under Copilot a refusal is a JSON deny carrying its reason" {
   export COPILOT_PROJECT_DIR="$REPO"
   run -0 copilot_tool Edit "{\"path\": \"$REPO/config/fish/functions/bass.fish\"}"
-  [ "$(printf '%s' "$output" | jq -r '.permissionDecision')" = "deny" ]
+  assert_equal "$(printf '%s' "$output" | jq -r '.permissionDecision')" "deny"
   [[ "$(printf '%s' "$output" | jq -r '.permissionDecisionReason')" == *"vendored or inside a submodule"* ]]
   run -0 copilot_patch "*** Begin Patch"$'\n'"*** End Patch"
-  [ "$(printf '%s' "$output" | jq -r '.permissionDecision')" = "deny" ]
+  assert_equal "$(printf '%s' "$output" | jq -r '.permissionDecision')" "deny"
   run -0 copilot_tool Read "{\"path\": \"$REPO/AGENTS.md\"}"
-  [ -z "$output" ]
+  refute_output
 }

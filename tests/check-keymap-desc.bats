@@ -4,10 +4,14 @@
 # never fail (it required double quotes; every call site uses single quotes —
 # agent-loopholes-1324fbe0).
 
+# bats file_tags=scripts
+
 bats_require_minimum_version 1.5.0
 
 setup()
 {
+  load 'test_helper/common'
+  common_setup
   SCRIPT="${BATS_TEST_DIRNAME}/../scripts/check-keymap-desc.py"
   F="$BATS_TEST_TMPDIR/keys.lua"
 }
@@ -15,7 +19,7 @@ setup()
 @test "check-keymap-desc: a call without a description fails" {
   printf "K.nl('zz', ':echo<cr>')\n" > "$F"
   run -1 python3 "$SCRIPT" "$F"
-  [[ "$output" == *"keys.lua:1"* ]]
+  assert_output --partial "keys.lua:1"
 }
 
 @test "check-keymap-desc: string and table descriptions pass, in every helper" {
@@ -40,12 +44,11 @@ vim.keymap.set('n', '<leader>zy', '<cmd>echo<cr>', { desc = 'Label' })
 vim.keymap.set('n', '<leader>zz', '<cmd>echo<cr>')
 EOF
   run -1 python3 "$SCRIPT" "$F"
-  [[ "$output" == *"keys.lua:3: vim.keymap.set"* ]]
-  [[ "$output" != *"keys.lua:1"* ]]
-  [[ "$output" != *"keys.lua:2"* ]]
+  assert_output --partial "keys.lua:3: vim.keymap.set"
+  refute_output --partial "keys.lua:1"
+  refute_output --partial "keys.lua:2"
 }
 
 @test "check-keymap-desc: the committed nvim config passes" {
-  cd "${BATS_TEST_DIRNAME}/.."
   run -0 python3 "$SCRIPT"
 }

@@ -1,5 +1,7 @@
 #!/usr/bin/env bats
 
+# bats file_tags=scripts
+
 bats_require_minimum_version 1.5.0
 
 # scripts/install-xcode-cli-tools.sh on a fresh Mac: `xcode-select -p` exits 2
@@ -10,8 +12,10 @@ bats_require_minimum_version 1.5.0
 
 setup()
 {
+  load 'test_helper/common'
+  common_setup
   SCRIPT="$BATS_TEST_DIRNAME/../scripts/install-xcode-cli-tools.sh"
-  TMP="$(mktemp -d)"
+  TMP="$BATS_TEST_TMPDIR/tmp"
   mkdir -p "$TMP/bin" "$TMP/dotfiles/config" "$TMP/dev/usr/bin"
   : > "$TMP/dotfiles/config/shared.sh"
   printf '#!/bin/sh\n' > "$TMP/dev/usr/bin/swift"
@@ -58,11 +62,6 @@ STUB
   chmod +x "$TMP/bin/"*
 }
 
-teardown()
-{
-  rm -rf "$TMP"
-}
-
 xcode()
 {
   run env PATH="$TMP/bin:$PATH" DOTFILES="$TMP/dotfiles" "$@" bash "$SCRIPT"
@@ -70,30 +69,30 @@ xcode()
 
 @test "install-xcode-cli-tools: installed tools need no sudo and no prompt" {
   xcode READY_AFTER=0
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"You have swift from xcode-select"* ]]
-  [ ! -s "$CALLS" ]
+  assert_success
+  assert_output --partial "You have swift from xcode-select"
+  assert_file_empty "$CALLS"
 }
 
 @test "install-xcode-cli-tools: missing tools reach the install prompt" {
   # xcode-select -p exits 2 here; a bare call used to end the script.
   xcode READY_AFTER=3
-  [ "$status" -eq 0 ]
+  assert_success
   grep -q '^sudo -v$' "$CALLS"
   grep -q '^xcode-select --install$' "$CALLS"
 }
 
 @test "install-xcode-cli-tools: gives up when the tools never appear" {
   xcode READY_AFTER=999999 XCODE_INSTALL_TIMEOUT=3
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"Timed out after 3s"* ]]
+  assert_failure 1
+  assert_output --partial "Timed out after 3s"
   grep -q '^xcode-select --install$' "$CALLS"
 }
 
 @test "install-xcode-cli-tools: a cancelled dialog stops without installing" {
   xcode READY_AFTER=999999 DIALOG_BUTTON=Cancel
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"cancelled the installation"* ]]
-  [[ "$output" != *"(-128)"* ]]
+  assert_failure 1
+  assert_output --partial "cancelled the installation"
+  refute_output --partial "(-128)"
   run ! grep -q 'xcode-select --install' "$CALLS"
 }

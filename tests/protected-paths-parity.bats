@@ -11,17 +11,18 @@
 # (agent-hooks-0ed7c6cb). Adding a path to the rule without the hooks, or
 # dropping one from lib/protected-paths.sh, now fails here.
 
+# bats file_tags=hooks
+
 bats_require_minimum_version 1.5.0
 
 setup()
 {
+  load 'test_helper/common'
+  common_setup
   HOOKS="${BATS_TEST_DIRNAME}/../.claude/hooks"
   RULE="${BATS_TEST_DIRNAME}/../.claude/rules/vendored-files.md"
   REPO=$(cd "${BATS_TEST_DIRNAME}/.." && pwd)
   export HOOKS REPO
-  # Set by Copilot CLI in its hooks (async-bats.sh runs this file from one);
-  # inherited, they would switch the Claude-only hooks off mid-test.
-  unset COPILOT_PROJECT_DIR COPILOT_HOOK_DIR
 }
 
 # Print one concrete sample path per `paths:` glob: `**` and `*` become a

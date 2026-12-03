@@ -10,45 +10,31 @@
 # notice that the formatter stopped formatting or the failure log stopped
 # logging.
 
+# bats file_tags=hooks
+
 bats_require_minimum_version 1.5.0
 
 setup()
 {
-  # Fixture repos must not inherit commit.gpgsign from the developer's global
-  # config: the signing key lives in 1Password, so a locked vault makes every
-  # fixture commit block for 60s and then fail with "failed to write commit
-  # object". That made the suite's result depend on the vault's lock timer.
-  # Overriding only this one key leaves global user.name/email intact.
+  load 'test_helper/common'
+  common_setup
+  # Fixture commits must not sign: the signing key lives in 1Password, so a
+  # locked vault makes every fixture commit block for 60s and then fail with
+  # "failed to write commit object". common_setup's HOME hides the global
+  # config, but a system config can still set commit.gpgsign.
   #
   # maintenance.auto=false: every commit runs `git maintenance run --auto`,
   # which takes .git/objects/maintenance.lock and then daemonizes (the
   # maintenance.autoDetach default), so a child is still working in .git
-  # after setup returns. A test that exits at once reaches teardown's rm -rf
-  # while it runs, and rm fails with "Directory not empty".
+  # after setup returns. A test that exits at once has its directory removed
+  # while that child runs, and the removal fails with "Directory not empty".
   export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=commit.gpgsign GIT_CONFIG_VALUE_0=false \
     GIT_CONFIG_KEY_1=maintenance.auto GIT_CONFIG_VALUE_1=false
 
-  # Fixture repos must not inherit the caller's git environment either. git
-  # exports GIT_INDEX_FILE (and friends) to its hooks whenever the commit uses
-  # a temporary index — `git commit <path>` and `git-hunk commit` both do — so
-  # the pre-commit suite runs with them set. A fixture repo that inherits them
-  # writes its trees against the outer repo's index and dies with
-  # "invalid object … Error building trees". Without this the suite is green
-  # standalone and red from the very hook that is supposed to gate it.
-  unset GIT_INDEX_FILE GIT_DIR GIT_WORK_TREE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR GIT_PREFIX
-
-  # Copilot CLI sets these in its hooks, and async-bats.sh runs this suite from
-  # one; inherited, they would switch the Claude-only hooks off mid-test.
-  unset COPILOT_PROJECT_DIR COPILOT_HOOK_DIR
-
   HOOKS="${BATS_TEST_DIRNAME}/../.claude/hooks"
-  WORK="$(mktemp -d)"
+  WORK="$BATS_TEST_TMPDIR/work"
+  mkdir -p "$WORK"
   export HOOKS WORK
-}
-
-teardown()
-{
-  rm -rf "$WORK"
 }
 
 # Most of these take a PostToolUse payload naming one file.
@@ -65,7 +51,7 @@ with_path()
   command -v shellcheck > /dev/null || skip "shellcheck not installed"
   printf '#!/usr/bin/env bash\necho $foo\n' > "$WORK/s.sh"
   run -2 bash -c 'bash "$2" <<< "$(jq -cn --arg fp "$1" "{tool_input: {file_path: \$fp}}")"' _ "$WORK/s.sh" "$HOOKS/post-edit-lint.sh"
-  [[ "$output" == *"SC2086"* ]]
+  assert_output --partial "SC2086"
 }
 
 @test "post-edit-lint: a clean shell script passes" {
@@ -79,7 +65,7 @@ with_path()
   mkdir -p "$WORK/d"
   seq 201 > "$WORK/d/CLAUDE.md"
   run -2 bash -c 'bash "$2" <<< "$(jq -cn --arg fp "$1" "{tool_input: {file_path: \$fp}}")"' _ "$WORK/d/CLAUDE.md" "$HOOKS/post-edit-lint.sh"
-  [[ "$output" == *"201 lines > 200"* ]]
+  assert_output --partial "201 lines > 200"
   seq 200 > "$WORK/d/CLAUDE.md"
   run -0 bash -c 'bash "$2" <<< "$(jq -cn --arg fp "$1" "{tool_input: {file_path: \$fp}}")"' _ "$WORK/d/CLAUDE.md" "$HOOKS/post-edit-lint.sh"
 }
@@ -89,7 +75,7 @@ with_path()
   mkdir -p "$WORK/d"
   seq 201 > "$WORK/d/AGENTS.md"
   run -2 bash -c 'bash "$2" <<< "$(jq -cn --arg fp "$1" "{tool_input: {file_path: \$fp}}")"' _ "$WORK/d/AGENTS.md" "$HOOKS/post-edit-lint.sh"
-  [[ "$output" == *"201 lines > 200"* ]]
+  assert_output --partial "201 lines > 200"
 }
 
 # pre-rules-lint.sh cannot apply a Copilot patch, so the rule check runs again
@@ -98,7 +84,7 @@ with_path()
   mkdir -p "$WORK/.claude/rules"
   printf -- '---\ndescription: "x"\n---\n\n# x\n\nYou should do this.\n' > "$WORK/.claude/rules/x.md"
   run -2 bash -c 'bash "$2" <<< "$(jq -cn --arg fp "$1" "{tool_input: {file_path: \$fp}}")"' _ "$WORK/.claude/rules/x.md" "$HOOKS/post-edit-lint.sh"
-  [[ "$output" == *"hedge words"* ]]
+  assert_output --partial "hedge words"
 }
 
 # --- Copilot CLI ------------------------------------------------------------
@@ -156,7 +142,7 @@ copilot_patch()
   printf 'earlier claude prompt' > "$WORK/.claude/.last-prompt"
   run -0 bash -c 'CLAUDE_PROJECT_DIR="$1" COPILOT_PROJECT_DIR="$1" bash "$2" <<< "{\"prompt\":\"run cat please\"}"' \
     _ "$WORK" "$HOOKS/prompt-record.sh"
-  [ "$(cat "$WORK/.claude/.last-prompt")" = "earlier claude prompt" ]
+  assert_equal "$(cat "$WORK/.claude/.last-prompt")" "earlier claude prompt"
 }
 
 # Copilot kills a hook after 30 seconds and has no async: these two would only
@@ -171,8 +157,8 @@ copilot_patch()
     bash "$HOOKS/stop-lint-gate.sh"
   run -0 env PATH="$WORK/bin:$PATH" CLAUDE_PROJECT_DIR="$WORK" COPILOT_HOOK_DIR="$WORK" bash -c \
     'bash "$2" <<< "$(jq -cn --arg fp "$1" "{tool_input: {file_path: \$fp}}")"' _ "$WORK/demo" "$HOOKS/async-bats.sh"
-  [ -z "$output" ]
-  [ ! -e "$WORK/ran" ]
+  refute_output
+  assert_not_exists "$WORK/ran"
 }
 
 # --- prompt-record.sh -----------------------------------------------------
@@ -180,13 +166,13 @@ copilot_patch()
 @test "prompt-record: writes the prompt 0600 for the BASH_OK check" {
   mkdir -p "$WORK/.claude"
   run -0 bash -c 'CLAUDE_PROJECT_DIR="$1" bash "$2" <<< "{\"prompt\":\"run cat please\"}"' _ "$WORK" "$HOOKS/prompt-record.sh"
-  [ "$(cat "$WORK/.claude/.last-prompt")" = "run cat please" ]
+  assert_equal "$(cat "$WORK/.claude/.last-prompt")" "run cat please"
   # GNU first: on Linux `stat -f` is filesystem status, not a format string, so
   # it prints a block of filesystem info and the BSD-first order appends the
   # real mode to that noise. BSD stat rejects -c on stderr with no stdout, so
   # this order is safe on macOS (audit-96494642 fixed the same idiom in
   # tests/dfm.bats and tests/theme-lib.bats).
-  [ "$(stat -c '%a' "$WORK/.claude/.last-prompt" 2> /dev/null || stat -f '%Lp' "$WORK/.claude/.last-prompt")" = "600" ]
+  assert_equal "$(stat -c '%a' "$WORK/.claude/.last-prompt" 2> /dev/null || stat -f '%Lp' "$WORK/.claude/.last-prompt")" "600"
 }
 
 # --- post-edit-config-warn.sh -------------------------------------------
@@ -199,7 +185,7 @@ copilot_patch()
     : > "$WORK/$f"
     run -0 bash -c 'bash "$2" <<< "$(jq -cn --arg fp "$1" "{tool_input: {file_path: \$fp}}")"' \
       _ "$WORK/$f" "$HOOKS/post-edit-config-warn.sh"
-    [[ "$output" == *"Formatter/linter config changed"* ]]
+    assert_output --partial "Formatter/linter config changed"
   done
 }
 
@@ -207,7 +193,7 @@ copilot_patch()
   : > "$WORK/notes.md"
   run -0 bash -c 'bash "$2" <<< "$(jq -cn --arg fp "$1" "{tool_input: {file_path: \$fp}}")"' \
     _ "$WORK/notes.md" "$HOOKS/post-edit-config-warn.sh"
-  [ -z "$output" ]
+  refute_output
 }
 
 @test "post-edit-config-warn: a missing file is not an error" {
@@ -229,7 +215,7 @@ copilot_patch()
   printf -- '- link:\n    ~/.foo: bar\n  bad indent here: [\n' > "$WORK/install.conf.yaml"
   run -2 bash -c 'bash "$2" <<< "$(jq -cn --arg fp "$1" "{tool_input: {file_path: \$fp}}")"' \
     _ "$WORK/install.conf.yaml" "$HOOKS/post-edit-dotbot-validate.sh"
-  [[ "$output" == *"install.conf.yaml"* ]]
+  assert_output --partial "install.conf.yaml"
 }
 
 @test "post-edit-dotbot-validate: accepts a well-formed install.conf.yaml" {
@@ -244,7 +230,7 @@ copilot_patch()
 # dotbot-links.yaml is never handed to it and asserting on it here would be
 # theatre. Its YAML is covered by the yamllint hook instead.
 @test "post-edit-dotbot-validate: the repo's own install.conf.yaml validates" {
-  [ -f "${BATS_TEST_DIRNAME}/../install.conf.yaml" ]
+  assert_file_exists "${BATS_TEST_DIRNAME}/../install.conf.yaml"
   run -0 bash -c 'bash "$2" <<< "$(jq -cn --arg fp "$1" "{tool_input: {file_path: \$fp}}")"' \
     _ "${BATS_TEST_DIRNAME}/../install.conf.yaml" "$HOOKS/post-edit-dotbot-validate.sh"
 }
@@ -274,7 +260,7 @@ EOF
     'bash "$2" <<< "$(jq -cn --arg fp "$1" "{tool_input: {file_path: \$fp}}")"' \
     _ "$WORK/install.conf.yaml" "$HOOKS/post-edit-dotbot-validate.sh"
   # Silence would be worse: a skipped check must not look like a passed one.
-  [[ "$output" == *"not validated"* ]]
+  assert_output --partial "not validated"
 }
 
 @test "post-edit-dotbot-validate: ignores yaml that is not a dotbot config" {
@@ -290,7 +276,7 @@ EOF
 
 @test "pre-graphify-nudge: silent when no graph exists" {
   run -0 env CLAUDE_PROJECT_DIR="$WORK" bash "$HOOKS/pre-graphify-nudge.sh" read
-  [ -z "$output" ]
+  refute_output
 }
 
 @test "pre-graphify-nudge: emits valid hook JSON when a graph exists" {
@@ -299,7 +285,7 @@ EOF
   run -0 env CLAUDE_PROJECT_DIR="$WORK" bash "$HOOKS/pre-graphify-nudge.sh" read
   # Must be parseable and carry the documented event name, or Claude Code
   # discards it silently.
-  [ "$(printf '%s' "$output" | jq -r '.hookSpecificOutput.hookEventName')" = "PreToolUse" ]
+  assert_equal "$(printf '%s' "$output" | jq -r '.hookSpecificOutput.hookEventName')" "PreToolUse"
   [[ "$(printf '%s' "$output" | jq -r '.hookSpecificOutput.additionalContext')" == *"raw reads"* ]]
 }
 
@@ -315,16 +301,16 @@ EOF
   : > "$WORK/graphify-out/graph.json"
   run -0 env CLAUDE_PROJECT_DIR="$WORK" bash "$HOOKS/pre-graphify-nudge.sh" read
   # It adds context; a decision here would silently gate every Read and Bash.
-  [ "$(printf '%s' "$output" | jq -r '.hookSpecificOutput.permissionDecision // "none"')" = "none" ]
+  assert_equal "$(printf '%s' "$output" | jq -r '.hookSpecificOutput.permissionDecision // "none"')" "none"
 }
 
 @test "pre-graphify-nudge: silent under Copilot CLI even when a graph exists" {
   mkdir -p "$WORK/graphify-out"
   : > "$WORK/graphify-out/graph.json"
   run -0 env CLAUDE_PROJECT_DIR="$WORK" COPILOT_PROJECT_DIR="$WORK" bash "$HOOKS/pre-graphify-nudge.sh" read
-  [ -z "$output" ]
+  refute_output
   run -0 env CLAUDE_PROJECT_DIR="$WORK" COPILOT_HOOK_DIR="$WORK" bash "$HOOKS/pre-graphify-nudge.sh" search
-  [ -z "$output" ]
+  refute_output
 }
 
 # --- log-failures.sh ----------------------------------------------------
@@ -333,10 +319,10 @@ EOF
   mkdir -p "$WORK/.claude"
   run -0 bash -c 'CLAUDE_PROJECT_DIR="$2" bash "$3" <<< "$1"' _ \
     '{"tool_name":"Bash","error":"boom"}' "$WORK" "$HOOKS/log-failures.sh"
-  [ -f "$WORK/.claude/hook-failures.log" ]
+  assert_file_exists "$WORK/.claude/hook-failures.log"
   [ "$(wc -l < "$WORK/.claude/hook-failures.log")" -eq 1 ]
-  [ "$(jq -r '.tool' < "$WORK/.claude/hook-failures.log")" = "Bash" ]
-  [ "$(jq -r '.error' < "$WORK/.claude/hook-failures.log")" = "boom" ]
+  assert_equal "$(jq -r '.tool' < "$WORK/.claude/hook-failures.log")" "Bash"
+  assert_equal "$(jq -r '.error' < "$WORK/.claude/hook-failures.log")" "boom"
   # The timestamp is what makes the log usable; an entry without one is noise.
   [[ "$(jq -r '.time' < "$WORK/.claude/hook-failures.log")" == 20[0-9][0-9]-* ]]
 }
@@ -349,32 +335,30 @@ EOF
     '{"tool_name":"Edit","error":"x"}' "$WORK" "$HOOKS/log-failures.sh"
   [ "$(wc -l < "$WORK/.claude/hook-failures.log")" -eq 1000 ]
   # Rotation keeps the tail, so the newest entry has to survive it.
-  [ "$(tail -1 "$WORK/.claude/hook-failures.log" | jq -r '.tool')" = "Edit" ]
+  assert_equal "$(tail -1 "$WORK/.claude/hook-failures.log" | jq -r '.tool')" "Edit"
 }
 
 # --- session-start-context.sh -------------------------------------------
 
 @test "session-start-context: reports branch, dirty count and last commit" {
   git init -q "$WORK/repo"
-  git -C "$WORK/repo" config user.email t@t.t
-  git -C "$WORK/repo" config user.name t
   : > "$WORK/repo/a"
   git -C "$WORK/repo" add a
   git -C "$WORK/repo" commit -qm "feat: first"
   : > "$WORK/repo/dirty"
 
   run -0 env CLAUDE_PROJECT_DIR="$WORK/repo" bash "$HOOKS/session-start-context.sh"
-  [[ "$output" == *"Dotfiles session context"* ]]
-  [[ "$output" == *"Branch : "* ]]
-  [[ "$output" == *"Dirty  : 1 file(s)"* ]]
-  [[ "$output" == *"feat: first"* ]]
+  assert_output --partial "Dotfiles session context"
+  assert_output --partial "Branch : "
+  assert_output --partial "Dirty  : 1 file(s)"
+  assert_output --partial "feat: first"
 }
 
 # It runs before anything else in a session, so a non-repo directory must not
 # take the session down with it.
 @test "session-start-context: survives a directory that is not a repo" {
   run -0 env CLAUDE_PROJECT_DIR="$WORK" bash "$HOOKS/session-start-context.sh"
-  [[ "$output" == *"Branch : unknown"* ]]
+  assert_output --partial "Branch : unknown"
 }
 
 # --- async-bats.sh ------------------------------------------------------
@@ -385,7 +369,7 @@ EOF
   run -0 env CLAUDE_PROJECT_DIR="$WORK" bash -c \
     'bash "$2" <<< "$(jq -cn --arg fp "$1" "{tool_input: {file_path: \$fp}}")"' \
     _ "$WORK/local/bin/nonexistent-script" "$HOOKS/async-bats.sh"
-  [ -z "$output" ]
+  refute_output
 }
 
 @test "async-bats: runs the test file matching the edited script" {
@@ -408,7 +392,7 @@ EOF
     'bash "$2" <<< "$(jq -cn --arg fp "$1" "{tool_input: {file_path: \$fp}}")"' \
     _ "$WORK/local/bin/demo-script" "$HOOKS/async-bats.sh"
   grep -Fqx "$WORK/tests/demo-script.bats" "$WORK/bats.args"
-  [[ "$output" == *"Running"* ]]
+  assert_output --partial "Running"
 }
 
 @test "async-bats: an empty payload is a no-op" {
@@ -437,14 +421,14 @@ EOF
   before="$(cat "$WORK/bin/z")"
   run -0 bash -c 'bash "$2" <<< "$(jq -cn --arg fp "$1" "{tool_input: {file_path: \$fp}}")"' \
     _ "$WORK/bin/z" "$HOOKS/post-edit-format.sh"
-  [ "$(cat "$WORK/bin/z")" = "$before" ]
+  assert_equal "$(cat "$WORK/bin/z")" "$before"
 }
 
 @test "post-edit-format: ignores extensions it has no formatter for" {
   printf 'unchanged   content\n' > "$WORK/f.txt"
   run -0 bash -c 'bash "$2" <<< "$(jq -cn --arg fp "$1" "{tool_input: {file_path: \$fp}}")"' \
     _ "$WORK/f.txt" "$HOOKS/post-edit-format.sh"
-  [ "$(cat "$WORK/f.txt")" = 'unchanged   content' ]
+  assert_equal "$(cat "$WORK/f.txt")" 'unchanged   content'
 }
 
 @test "post-edit-format: a missing file is a no-op" {
@@ -512,5 +496,5 @@ EOF
   # both branches miss and the hook must still exit 0 rather than erroring.
   run -0 env PATH="/usr/bin:/bin" bash -c \
     'bash "$2" <<< "$1"' _ '{"message":"x"}' "$HOOKS/notify-idle.sh"
-  [ -z "$output" ]
+  refute_output
 }

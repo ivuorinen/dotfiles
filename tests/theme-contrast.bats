@@ -23,8 +23,12 @@
 # lightness only; the map and the fixes are in
 # config/theme/palettes.d/warm-burnout/ROLES.md.
 
+# bats file_tags=theme
+
 setup()
 {
+  load 'test_helper/common'
+  common_setup
   ROOT="$BATS_TEST_DIRNAME/.."
   CP="config/theme/palettes.d/catppuccin"
   KP="config/theme/palettes.d/kanagawa"
@@ -155,7 +159,7 @@ LOTUS_MUTED='#88877e #716e61 #766b90'
   )
   run check_contrast '#f2ecbc' 4.5 "$LOTUS_MUTED" "$LOTUS_BG" "${targets[@]}"
   echo "$output"
-  [ "$status" -eq 0 ]
+  assert_success
 }
 
 @test "kanagawa lotus: the contrast check catches a planted low-contrast accent" {
@@ -163,8 +167,8 @@ LOTUS_MUTED='#88877e #716e61 #766b90'
   mkdir -p "$BATS_TEST_TMPDIR/p"
   printf 'color = "#de9800"\n' > "$BATS_TEST_TMPDIR/p/planted.toml"
   ROOT="$BATS_TEST_TMPDIR" run check_contrast '#f2ecbc' 4.5 "$LOTUS_MUTED" "$LOTUS_BG" "p/planted.toml"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"#de9800 is 2.04:1"* ]]
+  assert_failure 1
+  assert_output --partial "#de9800 is 2.04:1"
 }
 
 # Wave background inks (sumiInk surfaces, waveBlue selections, diff fills,
@@ -192,7 +196,7 @@ WAVE_MUTED='#727169 #717c7c #6a6780'
   )
   run check_contrast '#1f1f28' 4.5 "$WAVE_MUTED" "$WAVE_BG" "${targets[@]}"
   echo "$output"
-  [ "$status" -eq 0 ]
+  assert_success
 }
 
 @test "kanagawa wave: the contrast check catches upstream samuraiRed" {
@@ -200,8 +204,8 @@ WAVE_MUTED='#727169 #717c7c #6a6780'
   mkdir -p "$BATS_TEST_TMPDIR/p"
   printf 'hi Error guifg=#e82424\n' > "$BATS_TEST_TMPDIR/p/planted.vim"
   ROOT="$BATS_TEST_TMPDIR" run check_contrast '#1f1f28' 4.5 "$WAVE_MUTED" "$WAVE_BG" "p/planted.vim"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"#e82424 is 3.66:1"* ]]
+  assert_failure 1
+  assert_output --partial "#e82424 is 3.66:1"
 }
 
 # Abyss Light 3 fills: surfaces, the selection/search fills (#e1c99d) and
@@ -233,7 +237,7 @@ oasis_palette_targets()
   )
   run check_contrast '#d8d8d8' 4.5 "$OASIS_LIGHT_MUTED" "$OASIS_LIGHT_BG" "${targets[@]}"
   echo "$output"
-  [ "$status" -eq 0 ]
+  assert_success
 }
 
 @test "oasis abyss light: the contrast check catches upstream's accent ink" {
@@ -241,8 +245,8 @@ oasis_palette_targets()
   mkdir -p "$BATS_TEST_TMPDIR/p"
   printf "accent = '#31732b'\n" > "$BATS_TEST_TMPDIR/p/planted.lua"
   ROOT="$BATS_TEST_TMPDIR" run check_contrast '#d8d8d8' 4.5 "$OASIS_LIGHT_MUTED" "$OASIS_LIGHT_BG" "p/planted.lua"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"#31732b is 4.07:1"* ]]
+  assert_failure 1
+  assert_output --partial "#31732b is 4.07:1"
 }
 
 # Abyss Dark fills: surfaces, the hint_bg surface2, the wezterm selection
@@ -265,7 +269,7 @@ OASIS_DARK_MUTED='#607d85 #7b786d #605c4d #5a5a5a'
   )
   run check_contrast '#000000' 4.5 "$OASIS_DARK_MUTED" "$OASIS_DARK_BG" "${targets[@]}"
   echo "$output"
-  [ "$status" -eq 0 ]
+  assert_success
 }
 
 @test "oasis abyss dark: the contrast check catches upstream's diff ink" {
@@ -273,8 +277,8 @@ OASIS_DARK_MUTED='#607d85 #7b786d #605c4d #5a5a5a'
   mkdir -p "$BATS_TEST_TMPDIR/p"
   printf '<string>#1F3A2D</string>\n' > "$BATS_TEST_TMPDIR/p/planted.tmTheme"
   ROOT="$BATS_TEST_TMPDIR" run check_contrast '#000000' 4.5 "$OASIS_DARK_MUTED" "$OASIS_DARK_BG" "p/planted.tmTheme"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"#1f3a2d is 1.70:1"* ]]
+  assert_failure 1
+  assert_output --partial "#1f3a2d is 1.70:1"
 }
 
 # Warm Burnout Light fills: surfaces, the search fill (#e0c890), the vim
@@ -308,7 +312,7 @@ wb_palette_targets()
   )
   run check_contrast '#f5ede0' 4.5 "$WB_LIGHT_MUTED" "$WB_LIGHT_BG" "${targets[@]}"
   echo "$output"
-  [ "$status" -eq 0 ]
+  assert_success
 }
 
 # Warm Burnout Dark fills: surfaces, the search fill (#4c4126), the vim
@@ -331,7 +335,7 @@ WB_DARK_MUTED='#746f67 #6b6860 #686868 #65635c'
   )
   run check_contrast '#1a1510' 4.5 "$WB_DARK_MUTED" "$WB_DARK_BG" "${targets[@]}"
   echo "$output"
-  [ "$status" -eq 0 ]
+  assert_success
 }
 
 @test "warm burnout: the contrast check catches upstream's accent" {
@@ -339,8 +343,8 @@ WB_DARK_MUTED='#746f67 #6b6860 #686868 #65635c'
   mkdir -p "$BATS_TEST_TMPDIR/p"
   printf 'hi WarningMsg guifg=#b8522e\n' > "$BATS_TEST_TMPDIR/p/planted.vim"
   ROOT="$BATS_TEST_TMPDIR" run check_contrast '#1a1510' 4.5 "$WB_DARK_MUTED" "$WB_DARK_BG" "p/planted.vim"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"#b8522e is 3.70:1"* ]]
+  assert_failure 1
+  assert_output --partial "#b8522e is 3.70:1"
 }
 
 # --- terminal palettes ----------------------------------------------------
@@ -432,7 +436,7 @@ PY
     "#eff1f5|$V/catppuccin_latte.vim" "#eff1f5|$C/catppuccin-latte.ron" "#eff1f5|$W@latte_aa.ansi = {@latte_aa.indexed" \
     "#1e1e2e|$V/catppuccin_mocha.vim" "#1e1e2e|$C/catppuccin-mocha.ron"
   echo "$output"
-  [ "$status" -eq 0 ]
+  assert_success
 }
 
 @test "terminal palettes: the check catches Warm Burnout's upstream whites" {
@@ -447,9 +451,9 @@ let g:terminal_ansi_colors = [
       \ ]
 VIM
   ROOT="$BATS_TEST_TMPDIR" run check_terminal "#f5ede0|p/planted.vim"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"ANSI 7 #c0b8aa is 1.69:1"* ]]
-  [[ "$output" == *"ANSI 15 #faf6f0 is 1.08:1"* ]]
+  assert_failure 1
+  assert_output --partial "ANSI 7 #c0b8aa is 1.69:1"
+  assert_output --partial "ANSI 15 #faf6f0 is 1.08:1"
 }
 
 @test "terminal palettes: the check catches black on white under 3:1" {
@@ -465,8 +469,8 @@ let g:terminal_ansi_colors = [
       \ ]
 VIM
   ROOT="$BATS_TEST_TMPDIR" run check_terminal "#f5ede0|p/planted.vim"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"ANSI 0 #3a3630 on 7 #736b5f is 2.28:1"* ]]
+  assert_failure 1
+  assert_output --partial "ANSI 0 #3a3630 on 7 #736b5f is 2.28:1"
   ROOT="$BATS_TEST_TMPDIR" run check_terminal "#f5ede0!|p/planted.vim"
-  [ "$status" -eq 0 ]
+  assert_success
 }

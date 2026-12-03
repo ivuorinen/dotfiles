@@ -4,8 +4,12 @@
 # structured file parses. A family missing one would make its handler
 # unlink that app's palette at runtime; this catches it in CI instead.
 
+# bats file_tags=theme
+
 setup()
 {
+  load 'test_helper/common'
+  common_setup
   ROOT="$BATS_TEST_DIRNAME/.."
   PD="$ROOT/config/theme/palettes.d"
   # tmux.thm.conf is optional: only families that override @thm_* ship it.
@@ -37,10 +41,10 @@ check_complete()
 }
 
 @test "palettes: at least catppuccin, kanagawa, oasis and warm-burnout exist" {
-  [ -d "$PD/catppuccin" ]
-  [ -d "$PD/kanagawa" ]
-  [ -d "$PD/oasis" ]
-  [ -d "$PD/warm-burnout" ]
+  assert_dir_exists "$PD/catppuccin"
+  assert_dir_exists "$PD/kanagawa"
+  assert_dir_exists "$PD/oasis"
+  assert_dir_exists "$PD/warm-burnout"
 }
 
 @test "palettes: every family ships every handler file in both modes" {
@@ -51,14 +55,14 @@ check_complete()
   cp -R "$PD" "$BATS_TEST_TMPDIR/pd"
   rm "$BATS_TEST_TMPDIR/pd/kanagawa/light/television.toml"
   run check_complete "$BATS_TEST_TMPDIR/pd"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"kanagawa/light/television.toml"* ]]
+  assert_failure 1
+  assert_output --partial "kanagawa/light/television.toml"
 }
 
 @test "palettes: the tracked family file names an existing family" {
   run cat "$ROOT/config/theme/family"
-  [ "$status" -eq 0 ]
-  [ -d "$PD/$output" ]
+  assert_success
+  assert_dir_exists "$PD/$output"
 }
 
 @test "palettes: every TOML palette parses" {
@@ -74,7 +78,7 @@ for p in sorted(pathlib.Path(sys.argv[1]).rglob("*.toml")):
 print("\n".join(bad))
 sys.exit(1 if bad else 0)
 PY
-  [ "$status" -eq 0 ]
+  assert_success
 }
 
 # starship_colours <file> — every colour word the prompt's styles use, minus
@@ -114,11 +118,11 @@ ANSI_NAMES='^(bright-)?(black|red|green|blue|yellow|purple|cyan|white)$'
 @test "palettes: the starship prompt uses only ANSI colour names" {
   command -v python3 > /dev/null 2>&1 || skip "python3 not installed"
   run starship_colours "$ROOT/config/starship/starship.toml"
-  [ "$status" -eq 0 ]
+  assert_success
   echo "$output"
-  [[ "$output" == *"cyan"* ]]
+  assert_output --partial "cyan"
   run grep -Ev "$ANSI_NAMES" <<< "$output"
-  [ "$status" -eq 1 ]
+  assert_failure 1
 }
 
 @test "palettes: the starship check catches a palette role" {
@@ -126,14 +130,14 @@ ANSI_NAMES='^(bright-)?(black|red|green|blue|yellow|purple|cyan|white)$'
   printf '[directory]\nstyle = "sky"\n' > "$BATS_TEST_TMPDIR/s.toml"
   run starship_colours "$BATS_TEST_TMPDIR/s.toml"
   run grep -Ev "$ANSI_NAMES" <<< "$output"
-  [ "$status" -eq 0 ]
-  [ "$output" = "sky" ]
+  assert_success
+  assert_output "sky"
 }
 
 @test "palettes: every YAML palette parses" {
   command -v yamllint > /dev/null 2>&1 || skip "yamllint not installed"
   run yamllint -d '{extends: relaxed, rules: {line-length: disable}}' "$PD"
-  [ "$status" -eq 0 ]
+  assert_success
 }
 
 # Private tmux socket dir under /tmp, not BATS_TEST_TMPDIR: the socket
@@ -178,7 +182,7 @@ teardown()
   # handlers.d/tmux re-sources tmux.conf on every flip, so any appending
   # `set -as`/`-ag` on an array option would grow it without bound.
   grep -E '^set +-s +terminal-features' "$ROOT/config/tmux/tmux.conf" > "$BATS_TEST_TMPDIR/tf.conf"
-  [ -s "$BATS_TEST_TMPDIR/tf.conf" ]
+  assert_file_not_empty "$BATS_TEST_TMPDIR/tf.conf"
   tmux source-file "$BATS_TEST_TMPDIR/tf.conf"
   local once
   once="$(tmux show -s terminal-features | wc -l)"
@@ -189,5 +193,5 @@ teardown()
   tmux kill-server
   [ "$once" -eq "$thrice" ]
   run grep -nE '^set(-option)? +-[a-z]*a[a-z]* +terminal-features' "$ROOT/config/tmux/tmux.conf"
-  [ "$status" -eq 1 ]
+  assert_failure 1
 }

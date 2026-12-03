@@ -16,8 +16,12 @@
 # tools dfm runs. Each stub records its arguments and every test asserts the
 # record, which is also the proof that no real tool ran.
 
+# bats file_tags=dfm
+
 setup()
 {
+  load 'test_helper/common'
+  common_setup
   REPO="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
   DFM="$REPO/local/bin/dfm"
 }
@@ -52,7 +56,7 @@ run_cleanup()
 
 @test "dfm cleanup: bare invocation lists every subcommand" {
   run env DOTFILES="$REPO" "$DFM" cleanup
-  [ "$status" -eq 0 ]
+  assert_success
   for entry in all caches docker mise old-vms; do
     [[ "$output" == *"$entry"* ]] || {
       echo "missing menu entry: $entry"
@@ -60,27 +64,27 @@ run_cleanup()
     }
   done
   # No brew step: brew cleanup/autoremove can remove kegs mise poured.
-  [[ "$output" != *"brew"* ]]
+  refute_output --partial "brew"
 }
 
 @test "dfm cleanup: the menu describes what each entry does" {
   run env DOTFILES="$REPO" "$DFM" cleanup
-  [[ "$output" == *"Prune unused tool versions"* ]]
-  [[ "$output" == *"version manager directories"* ]]
+  assert_output --partial "Prune unused tool versions"
+  assert_output --partial "version manager directories"
 }
 
 @test "dfm cleanup: an unknown subcommand shows the menu instead of acting" {
   run env DOTFILES="$REPO" "$DFM" cleanup definitely-not-a-subcommand
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"all"* ]]
-  [[ "$output" == *"caches"* ]]
+  assert_failure 2
+  assert_output --partial "all"
+  assert_output --partial "caches"
 }
 
 @test "dfm cleanup caches: succeeds and reports it when both tools succeed" {
   stub_env
   run_cleanup caches
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"Cache cleanup complete"* ]]
+  assert_success
+  assert_output --partial "Cache cleanup complete"
   grep -qx 'mise cache clean' "$CALLS"
   grep -qx 'uv cache clean' "$CALLS"
 }
@@ -89,9 +93,9 @@ run_cleanup()
   stub_env
   stub mise 1
   run_cleanup caches
-  [ "$status" -eq 1 ]
-  [[ "$output" != *"Cache cleanup complete"* ]]
-  [[ "$output" == *"Cache cleanup failed"* ]]
+  assert_failure 1
+  refute_output --partial "Cache cleanup complete"
+  assert_output --partial "Cache cleanup failed"
   # uv still runs after mise failed.
   grep -qx 'uv cache clean' "$CALLS"
 }
@@ -100,8 +104,8 @@ run_cleanup()
   stub_env
   stub docker 1
   run_cleanup docker
-  [ "$status" -eq 1 ]
-  [[ "$output" != *"Docker cleanup complete"* ]]
+  assert_failure 1
+  refute_output --partial "Docker cleanup complete"
   grep -qx 'docker system prune -f' "$CALLS"
 }
 
@@ -109,8 +113,8 @@ run_cleanup()
   stub_env
   stub mise 1
   run_cleanup mise
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"mise cleanup failed"* ]]
+  assert_failure 1
+  assert_output --partial "mise cleanup failed"
   grep -qx 'mise prune --yes' "$CALLS"
 }
 
@@ -118,14 +122,14 @@ run_cleanup()
   stub_env
   stub uv 1
   run_cleanup all
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"Cleanup finished with errors"* ]]
+  assert_failure 1
+  assert_output --partial "Cleanup finished with errors"
   grep -qx 'old-vms ' "$CALLS"
 }
 
 @test "dfm cleanup old-vms: passes --dry-run to the script" {
   stub_env
   run_cleanup old-vms --dry-run
-  [ "$status" -eq 0 ]
+  assert_success
   grep -qx 'old-vms --dry-run' "$CALLS"
 }

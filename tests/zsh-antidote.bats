@@ -6,17 +6,16 @@
 # antidote is replaced by a stub function file so the tests run offline and
 # can force bundle success or failure.
 
+# bats file_tags=shell
+
 setup()
 {
+  load 'test_helper/common'
+  common_setup
   REPO="$PWD"
-  TMP="$(mktemp -d)"
+  TMP="$BATS_TEST_TMPDIR/tmp"
   mkdir -p "$TMP/antidote/functions" "$TMP/cfg"
   printf 'some/plugin\n' > "$TMP/cfg/plugins.txt"
-}
-
-teardown()
-{
-  rm -rf "$TMP"
 }
 
 # Write the stub antidote function body (autoload -Uz reads it as a function).
@@ -35,26 +34,26 @@ source_antidote()
 @test "empty antidote directory (uninitialised submodule) warns and skips" {
   rm -rf "$TMP/antidote/functions"
   source_antidote
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"antidote missing"* ]]
-  [[ "$output" == *"rc=0"* ]]
-  [ ! -e "$TMP/cfg/plugins.zsh" ]
+  assert_success
+  assert_output --partial "antidote missing"
+  assert_output --partial "rc=0"
+  assert_not_exists "$TMP/cfg/plugins.zsh"
 }
 
 @test "failed bundle leaves no bundle file behind" {
   stub_antidote 'return 1'
   source_antidote
-  [ "$status" -eq 0 ]
-  [ ! -e "$TMP/cfg/plugins.zsh" ]
-  [ ! -e "$TMP/cfg/plugins.zsh.tmp" ]
+  assert_success
+  assert_not_exists "$TMP/cfg/plugins.zsh"
+  assert_not_exists "$TMP/cfg/plugins.zsh.tmp"
 }
 
 @test "successful bundle is written and sourced" {
   stub_antidote "print 'typeset -g BUNDLED=1'"
   source_antidote
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"bundled=1"* ]]
-  [ -s "$TMP/cfg/plugins.zsh" ]
+  assert_success
+  assert_output --partial "bundled=1"
+  assert_file_not_empty "$TMP/cfg/plugins.zsh"
 }
 
 @test "0-byte bundle newer than the plugin list is rebuilt" {
@@ -62,9 +61,9 @@ source_antidote()
   touch -t 202001010000 "$TMP/cfg/plugins.txt"
   : > "$TMP/cfg/plugins.zsh"
   source_antidote
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"bundled=1"* ]]
-  [ -s "$TMP/cfg/plugins.zsh" ]
+  assert_success
+  assert_output --partial "bundled=1"
+  assert_file_not_empty "$TMP/cfg/plugins.zsh"
 }
 
 # Runs only base/zshrc's gpg-agent ssh block, with a stub gpgconf so the
@@ -84,31 +83,31 @@ gpg_ssh_block()
 
 @test "zshrc: gpg-agent takes an unclaimed SSH_AUTH_SOCK and repoints pinentry per command" {
   gpg_ssh_block -u SSH_AUTH_SOCK
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"sock=$TMP/S.gpg-agent.ssh"* ]]
-  [[ "$output" == *"preexec="*"_gpg_ssh_updatetty"* ]]
+  assert_success
+  assert_output --partial "sock=$TMP/S.gpg-agent.ssh"
+  assert_output --regexp 'preexec=.*_gpg_ssh_updatetty'
 }
 
 @test "zshrc: an agent already in SSH_AUTH_SOCK wins and no per-command hook runs" {
   gpg_ssh_block SSH_AUTH_SOCK=/tmp/other-agent.sock
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"sock=/tmp/other-agent.sock"* ]]
-  [[ "$output" != *"_gpg_ssh_updatetty"* ]]
+  assert_success
+  assert_output --partial "sock=/tmp/other-agent.sock"
+  refute_output --partial "_gpg_ssh_updatetty"
 }
 
 @test "config/alias keys host alias files on SHORT_HOST, not hostname" {
   run grep -n 'alias-\$(hostname)' "$REPO/config/alias"
-  [ "$status" -eq 1 ]
+  assert_failure 1
   run grep -c 'alias-\$SHORT_HOST' "$REPO/config/alias"
   [ "$output" -eq 2 ]
 }
 
 @test "fish keys host exports on SHORT_HOST, ignoring an inherited HOSTNAME" {
   run grep -n 'hosts/\$HOSTNAME' "$REPO/config/fish/exports.fish"
-  [ "$status" -eq 1 ]
+  assert_failure 1
   line="$(grep -m1 '^set -gx SHORT_HOST' "$REPO/config/fish/exports.fish")"
   [ -n "$line" ]
   run env HOSTNAME=inherited.example.org fish -N -c "$line; echo \$SHORT_HOST"
-  [ "$status" -eq 0 ]
-  [ "$output" = "$(hostname -s)" ]
+  assert_success
+  assert_output "$(hostname -s)"
 }

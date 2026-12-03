@@ -286,6 +286,9 @@ Merging is yours. GitHub retargets each upper PR to `main` once the PR below it 
     - Verify, per area:
         - each file's `bats --count` matches its count before the change;
         - the area passes;
+        - the area skips the same tests as before the change. bats reports a skip as `ok`, so a probe that
+          looked under the moved `HOME` (an installed plugin) turns a test into a skip that the pass count
+          never shows. Link what the test needs into the new `HOME` instead;
         - `bats --filter-tags <area> tests/` selects exactly that area's files;
         - mutation spot-check: in three files per area, flip one expected value. That test must fail. Then
           restore it.

@@ -1,5 +1,7 @@
 #!/usr/bin/env bats
 
+# bats file_tags=scripts
+
 bats_require_minimum_version 1.5.0
 
 # scripts/install-herdr-plugins.sh installs every plugin at its ref and skips
@@ -11,8 +13,10 @@ bats_require_minimum_version 1.5.0
 
 setup()
 {
+  load 'test_helper/common'
+  common_setup
   SCRIPT="$BATS_TEST_DIRNAME/../scripts/install-herdr-plugins.sh"
-  TMP="$(mktemp -d)"
+  TMP="$BATS_TEST_TMPDIR/tmp"
   mkdir -p "$TMP/bin" "$TMP/dotfiles/config"
   : > "$TMP/dotfiles/config/shared.sh"
   CALLS="$TMP/calls"
@@ -43,11 +47,6 @@ STUB
   chmod +x "$TMP/bin/"*
 }
 
-teardown()
-{
-  rm -rf "$TMP"
-}
-
 # Run the script against the stubs.
 run_install()
 {
@@ -56,21 +55,21 @@ run_install()
 
 @test "install-herdr-plugins: plugins already at their ref are left alone" {
   run_install
-  [ "$status" -eq 0 ]
+  assert_success
   run ! grep -q 'herdr-navigator' "$CALLS"
   run ! grep -q 'herdr-sessionizer' "$CALLS"
 }
 
 @test "install-herdr-plugins: a plugin at another commit is reinstalled at its ref" {
   run_install
-  [ "$status" -eq 0 ]
+  assert_success
   grep -qx 'herdr plugin install dutifuldev/herdr-branch-cleanup --ref 8b6774e60008f971f16894e95d074caf9342d96b --yes' "$CALLS"
-  [[ "$output" == *"Reinstalling branch-cleanup"* ]]
+  assert_output --partial "Reinstalling branch-cleanup"
 }
 
 @test "install-herdr-plugins: a missing plugin is installed at its ref" {
   run_install
-  [ "$status" -eq 0 ]
+  assert_success
   grep -qx 'herdr plugin install kryptamine/herdr-auto-title --ref 636286baf931fa71966083d1e8294fc4a38f11fb --yes' "$CALLS"
   [ "$(wc -l < "$CALLS")" -eq 2 ]
 }
@@ -78,8 +77,8 @@ run_install()
 @test "install-herdr-plugins: a failed install fails the run after the rest are tried" {
   FAIL_REPO=dutifuldev/herdr-branch-cleanup
   run_install
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"Failed to install dutifuldev/herdr-branch-cleanup"* ]]
-  [[ "$output" != *"Done"* ]]
+  assert_failure
+  assert_output --partial "Failed to install dutifuldev/herdr-branch-cleanup"
+  refute_output --partial "Done"
   grep -q 'kryptamine/herdr-auto-title' "$CALLS"
 }

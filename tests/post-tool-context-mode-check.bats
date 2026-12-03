@@ -12,16 +12,17 @@
 # costs one /ctx-doctor call. The false-positive case is pinned below so the
 # behaviour is a decision on record rather than a surprise.
 
+# bats file_tags=hooks
+
 bats_require_minimum_version 1.5.0
 
 setup()
 {
+  load 'test_helper/common'
+  common_setup
   HOOK="${BATS_TEST_DIRNAME}/../.claude/hooks/post-tool-context-mode-check.sh"
   CTX=mcp__plugin_context-mode_context-mode__ctx_execute
   export HOOK CTX
-  # Set by Copilot CLI in its hooks (async-bats.sh runs this file from one);
-  # inherited, they would switch the hook off for every test below.
-  unset COPILOT_PROJECT_DIR COPILOT_HOOK_DIR
 }
 
 check()
@@ -34,16 +35,16 @@ check()
   run -2 check "$CTX" 'Batch execution error: boom'
   export COPILOT_PROJECT_DIR=/repo
   run -0 check "$CTX" 'Batch execution error: boom'
-  [ -z "$output" ]
+  refute_output
   unset COPILOT_PROJECT_DIR
   export COPILOT_HOOK_DIR=/repo
   run -0 check "$CTX" 'Batch execution error: boom'
-  [ -z "$output" ]
+  refute_output
 }
 
 @test "post-tool-context-mode-check: catches the upgrade banner" {
   run -2 check "$CTX" 'context-mode v1.0.111 outdated → v1.0.169 available'
-  [[ "$output" == *"context-mode-issues.md"* ]]
+  assert_output --partial "context-mode-issues.md"
 }
 
 @test "post-tool-context-mode-check: catches a native binding mismatch" {
@@ -86,7 +87,7 @@ check()
 #
 @test "post-tool-context-mode-check: fires on merely quoted signal strings" {
   run -2 check "$CTX" "$(printf '# batch_re=%s\n' "'Batch execution error'")"
-  [[ "$output" == *"context-mode-issues.md"* ]]
+  assert_output --partial "context-mode-issues.md"
 }
 
 # The block message must send the reader to ctx_doctor rather than asserting a
@@ -95,7 +96,7 @@ check()
 # install and restarting the session for nothing.
 @test "post-tool-context-mode-check: the message asks for confirmation" {
   run -2 check "$CTX" 'Batch execution error: worker died'
-  [[ "$output" == *"/ctx-doctor"* ]]
-  [[ "$output" == *"FALSE POSITIVE"* ]]
-  [[ "$output" != *"context-mode reported an issue"* ]]
+  assert_output --partial "/ctx-doctor"
+  assert_output --partial "FALSE POSITIVE"
+  refute_output --partial "context-mode reported an issue"
 }
