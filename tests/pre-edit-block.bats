@@ -25,9 +25,8 @@ setup()
 # Read-specific case names the tool explicitly.
 decide()
 {
-  jq -cn --arg fp "$1" --arg tool "${2:-Edit}" \
-    '{tool_name: $tool, tool_input: {file_path: $fp}}' \
-    | bash "$HOOK"
+  bash "$HOOK" <<< "$(jq -cn --arg fp "$1" --arg tool "${2:-Edit}" \
+    '{tool_name: $tool, tool_input: {file_path: $fp}}')"
 }
 
 # Copilot CLI payloads (shapes captured from its hooks): the same Claude tool
@@ -36,11 +35,11 @@ decide()
 # patch text itself as tool_input.
 copilot_tool()
 {
-  jq -cn --arg t "$1" --argjson in "$2" '{tool_name: $t, tool_input: $in}' | bash "$HOOK"
+  bash "$HOOK" <<< "$(jq -cn --arg t "$1" --argjson in "$2" '{tool_name: $t, tool_input: $in}')"
 }
 copilot_patch()
 {
-  jq -cn --arg p "$1" '{tool_name: "Edit", tool_input: $p}' | bash "$HOOK"
+  bash "$HOOK" <<< "$(jq -cn --arg p "$1" '{tool_name: "Edit", tool_input: $p}')"
 }
 
 @test "pre-edit-block: blocks vendored files" {
@@ -137,9 +136,9 @@ copilot_patch()
 # were outside the matcher (agent-loopholes-9168e487).
 search()
 {
-  jq -cn --arg tool "$1" --arg path "$2" --arg extra "${3:-}" '
+  bash "$HOOK" <<< "$(jq -cn --arg tool "$1" --arg path "$2" --arg extra "${3:-}" '
     {tool_name: $tool, tool_input: ({path: $path} | if $extra == "" then . elif $tool == "Grep" then .glob = $extra else .pattern = $extra end)}
-  ' | bash "$HOOK"
+  ')"
 }
 
 # A Grep glob overrides ripgrep's ignore rules, so `**/github.fish` under
@@ -167,17 +166,17 @@ search()
   run -0 search Grep "$REPO/local/bin"
   run -0 search Glob "$REPO" "**/*.md"
   run -0 search Grep "$REPO/config/fish/functions/bass.fish"
-  run -0 bash -c 'jq -cn "{tool_name: \"Grep\", tool_input: {pattern: \"secrets.d\"}}" | bash "$1"' _ "$HOOK"
-  run -2 bash -c 'jq -cn --arg p "$2" "{tool_name: \"NotebookEdit\", tool_input: {notebook_path: \$p}}" | bash "$1"' _ "$HOOK" "$REPO/tools/dotbot/x.ipynb"
-  run -0 bash -c 'jq -cn --arg p "$2" "{tool_name: \"NotebookEdit\", tool_input: {notebook_path: \$p}}" | bash "$1"' _ "$HOOK" "$REPO/notes/x.ipynb"
+  run -0 bash -c 'bash "$1" <<< "$(jq -cn "{tool_name: \"Grep\", tool_input: {pattern: \"secrets.d\"}}")"' _ "$HOOK"
+  run -2 bash -c 'bash "$1" <<< "$(jq -cn --arg p "$2" "{tool_name: \"NotebookEdit\", tool_input: {notebook_path: \$p}}")"' _ "$HOOK" "$REPO/tools/dotbot/x.ipynb"
+  run -0 bash -c 'bash "$1" <<< "$(jq -cn --arg p "$2" "{tool_name: \"NotebookEdit\", tool_input: {notebook_path: \$p}}")"' _ "$HOOK" "$REPO/notes/x.ipynb"
 }
 
 # Fails closed: a payload the guard cannot understand is refused rather than
 # waved through, so a schema change surfaces as a block instead of silence.
 @test "pre-edit-block: refuses a payload with no file_path" {
-  run -2 bash -c 'printf "{\"tool_name\":\"Edit\"}" | bash "$1"' _ "$HOOK"
+  run -2 bash -c 'bash "$1" <<< "{\"tool_name\":\"Edit\"}"' _ "$HOOK"
   [[ "$output" == *"invalid hook payload"* ]]
-  run -2 bash -c 'printf "not json at all" | bash "$1"' _ "$HOOK"
+  run -2 bash -c 'bash "$1" <<< "not json at all"' _ "$HOOK"
 }
 
 # Copilot's view/create/edit send `path`: it was refused as a payload with no

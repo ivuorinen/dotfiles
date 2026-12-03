@@ -64,31 +64,31 @@ with_path()
 @test "post-edit-lint: an unquoted expansion in a shell script is reported" {
   command -v shellcheck > /dev/null || skip "shellcheck not installed"
   printf '#!/usr/bin/env bash\necho $foo\n' > "$WORK/s.sh"
-  run -2 bash -c 'jq -cn --arg fp "$1" "{tool_input: {file_path: \$fp}}" | bash "$2"' _ "$WORK/s.sh" "$HOOKS/post-edit-lint.sh"
+  run -2 bash -c 'bash "$2" <<< "$(jq -cn --arg fp "$1" "{tool_input: {file_path: \$fp}}")"' _ "$WORK/s.sh" "$HOOKS/post-edit-lint.sh"
   [[ "$output" == *"SC2086"* ]]
 }
 
 @test "post-edit-lint: a clean shell script passes" {
   command -v shellcheck > /dev/null || skip "shellcheck not installed"
   printf '#!/usr/bin/env bash\necho "$1"\n' > "$WORK/s.sh"
-  run -0 bash -c 'jq -cn --arg fp "$1" "{tool_input: {file_path: \$fp}}" | bash "$2"' _ "$WORK/s.sh" "$HOOKS/post-edit-lint.sh"
+  run -0 bash -c 'bash "$2" <<< "$(jq -cn --arg fp "$1" "{tool_input: {file_path: \$fp}}")"' _ "$WORK/s.sh" "$HOOKS/post-edit-lint.sh"
 }
 
 # CR-003, CR-004, CR-009: the 200-line guideline overran three times.
 @test "post-edit-lint: a CLAUDE.md over 200 lines is reported" {
   mkdir -p "$WORK/d"
   seq 201 > "$WORK/d/CLAUDE.md"
-  run -2 bash -c 'jq -cn --arg fp "$1" "{tool_input: {file_path: \$fp}}" | bash "$2"' _ "$WORK/d/CLAUDE.md" "$HOOKS/post-edit-lint.sh"
+  run -2 bash -c 'bash "$2" <<< "$(jq -cn --arg fp "$1" "{tool_input: {file_path: \$fp}}")"' _ "$WORK/d/CLAUDE.md" "$HOOKS/post-edit-lint.sh"
   [[ "$output" == *"201 lines > 200"* ]]
   seq 200 > "$WORK/d/CLAUDE.md"
-  run -0 bash -c 'jq -cn --arg fp "$1" "{tool_input: {file_path: \$fp}}" | bash "$2"' _ "$WORK/d/CLAUDE.md" "$HOOKS/post-edit-lint.sh"
+  run -0 bash -c 'bash "$2" <<< "$(jq -cn --arg fp "$1" "{tool_input: {file_path: \$fp}}")"' _ "$WORK/d/CLAUDE.md" "$HOOKS/post-edit-lint.sh"
 }
 
 # The root instruction file is AGENTS.md, so the same limit applies to it.
 @test "post-edit-lint: an AGENTS.md over 200 lines is reported" {
   mkdir -p "$WORK/d"
   seq 201 > "$WORK/d/AGENTS.md"
-  run -2 bash -c 'jq -cn --arg fp "$1" "{tool_input: {file_path: \$fp}}" | bash "$2"' _ "$WORK/d/AGENTS.md" "$HOOKS/post-edit-lint.sh"
+  run -2 bash -c 'bash "$2" <<< "$(jq -cn --arg fp "$1" "{tool_input: {file_path: \$fp}}")"' _ "$WORK/d/AGENTS.md" "$HOOKS/post-edit-lint.sh"
   [[ "$output" == *"201 lines > 200"* ]]
 }
 
@@ -97,7 +97,7 @@ with_path()
 @test "post-edit-lint: a hedged rule file is reported" {
   mkdir -p "$WORK/.claude/rules"
   printf -- '---\ndescription: "x"\n---\n\n# x\n\nYou should do this.\n' > "$WORK/.claude/rules/x.md"
-  run -2 bash -c 'jq -cn --arg fp "$1" "{tool_input: {file_path: \$fp}}" | bash "$2"' _ "$WORK/.claude/rules/x.md" "$HOOKS/post-edit-lint.sh"
+  run -2 bash -c 'bash "$2" <<< "$(jq -cn --arg fp "$1" "{tool_input: {file_path: \$fp}}")"' _ "$WORK/.claude/rules/x.md" "$HOOKS/post-edit-lint.sh"
   [[ "$output" == *"hedge words"* ]]
 }
 
@@ -118,7 +118,7 @@ copilot_patch()
   command -v shellcheck > /dev/null || skip "shellcheck not installed"
   printf '#!/usr/bin/env bash\necho $foo\n' > "$WORK/a.sh"
   printf '#!/usr/bin/env bash\necho $bar\n' > "$WORK/b.sh"
-  run -0 env COPILOT_PROJECT_DIR="$WORK" bash -c 'printf "%s" "$1" | bash "$2"' _ \
+  run -0 env COPILOT_PROJECT_DIR="$WORK" bash -c 'bash "$2" <<< "$1"' _ \
     "$(copilot_patch "$WORK/a.sh" "$WORK/b.sh")" "$HOOKS/post-edit-lint.sh"
   ctx=$(printf '%s' "$output" | jq -r '.additionalContext')
   [[ "$ctx" == *"a.sh"*"SC2086"* ]]
@@ -128,14 +128,14 @@ copilot_patch()
 @test "copilot: post-edit-format formats a patched file" {
   command -v shfmt > /dev/null || skip "shfmt not installed"
   printf '#!/usr/bin/env bash\nif true; then\n        echo deep\nfi\n' > "$WORK/s.sh"
-  run -0 env COPILOT_PROJECT_DIR="$WORK" bash -c 'printf "%s" "$1" | bash "$2"' _ \
+  run -0 env COPILOT_PROJECT_DIR="$WORK" bash -c 'bash "$2" <<< "$1"' _ \
     "$(copilot_patch "$WORK/s.sh")" "$HOOKS/post-edit-format.sh"
   grep -q '^  echo deep$' "$WORK/s.sh"
 }
 
 @test "copilot: post-edit-config-warn notes arrive as additionalContext" {
   : > "$WORK/biome.json"
-  run -0 env COPILOT_HOOK_DIR="$WORK" bash -c 'printf "%s" "$1" | bash "$2"' _ \
+  run -0 env COPILOT_HOOK_DIR="$WORK" bash -c 'bash "$2" <<< "$1"' _ \
     "$(copilot_patch "$WORK/biome.json")" "$HOOKS/post-edit-config-warn.sh"
   [[ "$(printf '%s' "$output" | jq -r '.additionalContext')" == *"Formatter/linter config changed"* ]]
 }
@@ -144,7 +144,7 @@ copilot_patch()
   command -v yamllint > /dev/null || python3 -c 'import yaml' 2> /dev/null \
     || skip "no yamllint and no PyYAML — nothing can validate"
   printf -- '- link:\n    ~/.foo: bar\n  bad indent here: [\n' > "$WORK/install.conf.yaml"
-  run -0 env COPILOT_PROJECT_DIR="$WORK" bash -c 'printf "%s" "$1" | bash "$2"' _ \
+  run -0 env COPILOT_PROJECT_DIR="$WORK" bash -c 'bash "$2" <<< "$1"' _ \
     "$(copilot_patch "$WORK/install.conf.yaml")" "$HOOKS/post-edit-dotbot-validate.sh"
   [[ "$(printf '%s' "$output" | jq -r '.additionalContext')" == *"install.conf.yaml"* ]]
 }
@@ -154,7 +154,7 @@ copilot_patch()
 @test "copilot: prompt-record leaves the Claude record alone" {
   mkdir -p "$WORK/.claude"
   printf 'earlier claude prompt' > "$WORK/.claude/.last-prompt"
-  run -0 bash -c 'printf "{\"prompt\":\"run cat please\"}" | CLAUDE_PROJECT_DIR="$1" COPILOT_PROJECT_DIR="$1" bash "$2"' \
+  run -0 bash -c 'CLAUDE_PROJECT_DIR="$1" COPILOT_PROJECT_DIR="$1" bash "$2" <<< "{\"prompt\":\"run cat please\"}"' \
     _ "$WORK" "$HOOKS/prompt-record.sh"
   [ "$(cat "$WORK/.claude/.last-prompt")" = "earlier claude prompt" ]
 }
@@ -170,7 +170,7 @@ copilot_patch()
   run -0 env PATH="$WORK/bin:$PATH" CLAUDE_PROJECT_DIR="$WORK" COPILOT_PROJECT_DIR="$WORK" \
     bash "$HOOKS/stop-lint-gate.sh"
   run -0 env PATH="$WORK/bin:$PATH" CLAUDE_PROJECT_DIR="$WORK" COPILOT_HOOK_DIR="$WORK" bash -c \
-    'jq -cn --arg fp "$1" "{tool_input: {file_path: \$fp}}" | bash "$2"' _ "$WORK/demo" "$HOOKS/async-bats.sh"
+    'bash "$2" <<< "$(jq -cn --arg fp "$1" "{tool_input: {file_path: \$fp}}")"' _ "$WORK/demo" "$HOOKS/async-bats.sh"
   [ -z "$output" ]
   [ ! -e "$WORK/ran" ]
 }
@@ -179,7 +179,7 @@ copilot_patch()
 
 @test "prompt-record: writes the prompt 0600 for the BASH_OK check" {
   mkdir -p "$WORK/.claude"
-  run -0 bash -c 'printf "{\"prompt\":\"run cat please\"}" | CLAUDE_PROJECT_DIR="$1" bash "$2"' _ "$WORK" "$HOOKS/prompt-record.sh"
+  run -0 bash -c 'CLAUDE_PROJECT_DIR="$1" bash "$2" <<< "{\"prompt\":\"run cat please\"}"' _ "$WORK" "$HOOKS/prompt-record.sh"
   [ "$(cat "$WORK/.claude/.last-prompt")" = "run cat please" ]
   # GNU first: on Linux `stat -f` is filesystem status, not a format string, so
   # it prints a block of filesystem info and the BSD-first order appends the
@@ -197,7 +197,7 @@ copilot_patch()
 @test "post-edit-config-warn: warns on a formatter config, without blocking" {
   for f in .editorconfig biome.json .prettierrc.json .shellcheckrc stylua.toml .yamllint.yml; do
     : > "$WORK/$f"
-    run -0 bash -c 'with_path() { jq -cn --arg fp "$1" "{tool_input: {file_path: \$fp}}"; }; with_path "$1" | bash "$2"' \
+    run -0 bash -c 'bash "$2" <<< "$(jq -cn --arg fp "$1" "{tool_input: {file_path: \$fp}}")"' \
       _ "$WORK/$f" "$HOOKS/post-edit-config-warn.sh"
     [[ "$output" == *"Formatter/linter config changed"* ]]
   done
@@ -205,13 +205,13 @@ copilot_patch()
 
 @test "post-edit-config-warn: stays silent for ordinary files" {
   : > "$WORK/notes.md"
-  run -0 bash -c 'jq -cn --arg fp "$1" "{tool_input: {file_path: \$fp}}" | bash "$2"' \
+  run -0 bash -c 'bash "$2" <<< "$(jq -cn --arg fp "$1" "{tool_input: {file_path: \$fp}}")"' \
     _ "$WORK/notes.md" "$HOOKS/post-edit-config-warn.sh"
   [ -z "$output" ]
 }
 
 @test "post-edit-config-warn: a missing file is not an error" {
-  run -0 bash -c 'jq -cn --arg fp "$1" "{tool_input: {file_path: \$fp}}" | bash "$2"' \
+  run -0 bash -c 'bash "$2" <<< "$(jq -cn --arg fp "$1" "{tool_input: {file_path: \$fp}}")"' \
     _ "$WORK/.editorconfig-that-does-not-exist" "$HOOKS/post-edit-config-warn.sh"
 }
 
@@ -227,7 +227,7 @@ copilot_patch()
   command -v yamllint > /dev/null || python3 -c 'import yaml' 2> /dev/null \
     || skip "no yamllint and no PyYAML — nothing can validate"
   printf -- '- link:\n    ~/.foo: bar\n  bad indent here: [\n' > "$WORK/install.conf.yaml"
-  run -2 bash -c 'jq -cn --arg fp "$1" "{tool_input: {file_path: \$fp}}" | bash "$2"' \
+  run -2 bash -c 'bash "$2" <<< "$(jq -cn --arg fp "$1" "{tool_input: {file_path: \$fp}}")"' \
     _ "$WORK/install.conf.yaml" "$HOOKS/post-edit-dotbot-validate.sh"
   [[ "$output" == *"install.conf.yaml"* ]]
 }
@@ -235,7 +235,7 @@ copilot_patch()
 @test "post-edit-dotbot-validate: accepts a well-formed install.conf.yaml" {
   printf -- '---\n- defaults:\n    link:\n      relink: true\n- link:\n    ~/.bashrc: base/bashrc\n' \
     > "$WORK/install.conf.yaml"
-  run -0 bash -c 'jq -cn --arg fp "$1" "{tool_input: {file_path: \$fp}}" | bash "$2"' \
+  run -0 bash -c 'bash "$2" <<< "$(jq -cn --arg fp "$1" "{tool_input: {file_path: \$fp}}")"' \
     _ "$WORK/install.conf.yaml" "$HOOKS/post-edit-dotbot-validate.sh"
 }
 
@@ -245,7 +245,7 @@ copilot_patch()
 # theatre. Its YAML is covered by the yamllint hook instead.
 @test "post-edit-dotbot-validate: the repo's own install.conf.yaml validates" {
   [ -f "${BATS_TEST_DIRNAME}/../install.conf.yaml" ]
-  run -0 bash -c 'jq -cn --arg fp "$1" "{tool_input: {file_path: \$fp}}" | bash "$2"' \
+  run -0 bash -c 'bash "$2" <<< "$(jq -cn --arg fp "$1" "{tool_input: {file_path: \$fp}}")"' \
     _ "${BATS_TEST_DIRNAME}/../install.conf.yaml" "$HOOKS/post-edit-dotbot-validate.sh"
 }
 
@@ -271,7 +271,7 @@ EOF
   done
   printf -- '---\n- link:\n    ~/.bashrc: base/bashrc\n' > "$WORK/install.conf.yaml"
   run -0 "$WORK/bin/env" PATH="$WORK/bin" bash -c \
-    'jq -cn --arg fp "$1" "{tool_input: {file_path: \$fp}}" | bash "$2"' \
+    'bash "$2" <<< "$(jq -cn --arg fp "$1" "{tool_input: {file_path: \$fp}}")"' \
     _ "$WORK/install.conf.yaml" "$HOOKS/post-edit-dotbot-validate.sh"
   # Silence would be worse: a skipped check must not look like a passed one.
   [[ "$output" == *"not validated"* ]]
@@ -279,7 +279,7 @@ EOF
 
 @test "post-edit-dotbot-validate: ignores yaml that is not a dotbot config" {
   printf 'this: [is, broken\n' > "$WORK/other.yaml"
-  run -0 bash -c 'jq -cn --arg fp "$1" "{tool_input: {file_path: \$fp}}" | bash "$2"' \
+  run -0 bash -c 'bash "$2" <<< "$(jq -cn --arg fp "$1" "{tool_input: {file_path: \$fp}}")"' \
     _ "$WORK/other.yaml" "$HOOKS/post-edit-dotbot-validate.sh"
 }
 
@@ -331,7 +331,7 @@ EOF
 
 @test "log-failures: appends one JSON line per failure" {
   mkdir -p "$WORK/.claude"
-  run -0 bash -c 'printf "%s" "$1" | CLAUDE_PROJECT_DIR="$2" bash "$3"' _ \
+  run -0 bash -c 'CLAUDE_PROJECT_DIR="$2" bash "$3" <<< "$1"' _ \
     '{"tool_name":"Bash","error":"boom"}' "$WORK" "$HOOKS/log-failures.sh"
   [ -f "$WORK/.claude/hook-failures.log" ]
   [ "$(wc -l < "$WORK/.claude/hook-failures.log")" -eq 1 ]
@@ -345,7 +345,7 @@ EOF
   mkdir -p "$WORK/.claude"
   # Seed past the cap so the next append triggers rotation.
   for i in $(seq 1 1005); do printf '{"n":%d}\n' "$i"; done > "$WORK/.claude/hook-failures.log"
-  run -0 bash -c 'printf "%s" "$1" | CLAUDE_PROJECT_DIR="$2" bash "$3"' _ \
+  run -0 bash -c 'CLAUDE_PROJECT_DIR="$2" bash "$3" <<< "$1"' _ \
     '{"tool_name":"Edit","error":"x"}' "$WORK" "$HOOKS/log-failures.sh"
   [ "$(wc -l < "$WORK/.claude/hook-failures.log")" -eq 1000 ]
   # Rotation keeps the tail, so the newest entry has to survive it.
@@ -383,7 +383,7 @@ EOF
 
 @test "async-bats: no matching test file is a silent no-op" {
   run -0 env CLAUDE_PROJECT_DIR="$WORK" bash -c \
-    'jq -cn --arg fp "$1" "{tool_input: {file_path: \$fp}}" | bash "$2"' \
+    'bash "$2" <<< "$(jq -cn --arg fp "$1" "{tool_input: {file_path: \$fp}}")"' \
     _ "$WORK/local/bin/nonexistent-script" "$HOOKS/async-bats.sh"
   [ -z "$output" ]
 }
@@ -405,14 +405,14 @@ EOF
 
   run -0 env PATH="$WORK/bin:$PATH" STUB_BATS_ARGS="$WORK/bats.args" \
     CLAUDE_PROJECT_DIR="$WORK" bash -c \
-    'jq -cn --arg fp "$1" "{tool_input: {file_path: \$fp}}" | bash "$2"' \
+    'bash "$2" <<< "$(jq -cn --arg fp "$1" "{tool_input: {file_path: \$fp}}")"' \
     _ "$WORK/local/bin/demo-script" "$HOOKS/async-bats.sh"
   grep -Fqx "$WORK/tests/demo-script.bats" "$WORK/bats.args"
   [[ "$output" == *"Running"* ]]
 }
 
 @test "async-bats: an empty payload is a no-op" {
-  run -0 env CLAUDE_PROJECT_DIR="$WORK" bash -c 'printf "{}" | bash "$1"' _ "$HOOKS/async-bats.sh"
+  run -0 env CLAUDE_PROJECT_DIR="$WORK" bash -c 'bash "$1" <<< "{}"' _ "$HOOKS/async-bats.sh"
 }
 
 # --- post-edit-format.sh ------------------------------------------------
@@ -422,7 +422,7 @@ EOF
 @test "post-edit-format: formats a shell script in place" {
   command -v shfmt > /dev/null || skip "shfmt not installed"
   printf '#!/usr/bin/env bash\nif true; then\n        echo deep\nfi\n' > "$WORK/s.sh"
-  run -0 bash -c 'jq -cn --arg fp "$1" "{tool_input: {file_path: \$fp}}" | bash "$2"' \
+  run -0 bash -c 'bash "$2" <<< "$(jq -cn --arg fp "$1" "{tool_input: {file_path: \$fp}}")"' \
     _ "$WORK/s.sh" "$HOOKS/post-edit-format.sh"
   # 8-space indent collapses to the repo's 2.
   grep -q '^  echo deep$' "$WORK/s.sh"
@@ -435,20 +435,20 @@ EOF
   mkdir -p "$WORK/bin"
   printf '#!/usr/bin/env zsh\nif true; then\n        echo deep\nfi\n' > "$WORK/bin/z"
   before="$(cat "$WORK/bin/z")"
-  run -0 bash -c 'jq -cn --arg fp "$1" "{tool_input: {file_path: \$fp}}" | bash "$2"' \
+  run -0 bash -c 'bash "$2" <<< "$(jq -cn --arg fp "$1" "{tool_input: {file_path: \$fp}}")"' \
     _ "$WORK/bin/z" "$HOOKS/post-edit-format.sh"
   [ "$(cat "$WORK/bin/z")" = "$before" ]
 }
 
 @test "post-edit-format: ignores extensions it has no formatter for" {
   printf 'unchanged   content\n' > "$WORK/f.txt"
-  run -0 bash -c 'jq -cn --arg fp "$1" "{tool_input: {file_path: \$fp}}" | bash "$2"' \
+  run -0 bash -c 'bash "$2" <<< "$(jq -cn --arg fp "$1" "{tool_input: {file_path: \$fp}}")"' \
     _ "$WORK/f.txt" "$HOOKS/post-edit-format.sh"
   [ "$(cat "$WORK/f.txt")" = 'unchanged   content' ]
 }
 
 @test "post-edit-format: a missing file is a no-op" {
-  run -0 bash -c 'jq -cn --arg fp "$1" "{tool_input: {file_path: \$fp}}" | bash "$2"' \
+  run -0 bash -c 'bash "$2" <<< "$(jq -cn --arg fp "$1" "{tool_input: {file_path: \$fp}}")"' \
     _ "$WORK/gone.sh" "$HOOKS/post-edit-format.sh"
 }
 
@@ -474,7 +474,7 @@ EOF
 @test "notify-idle: forwards the message to pushover with a title" {
   stub_pushover
   run -0 env PATH="$WORK/bin:$PATH" STUB_ARGS="$WORK/args" bash -c \
-    'printf "%s" "$1" | bash "$2"' _ '{"message":"build finished"}' "$HOOKS/notify-idle.sh"
+    'bash "$2" <<< "$1"' _ '{"message":"build finished"}' "$HOOKS/notify-idle.sh"
   grep -Fqx 'Claude Code' "$WORK/args"
   grep -Fqx 'build finished' "$WORK/args"
 }
@@ -482,14 +482,14 @@ EOF
 @test "notify-idle: falls back to a default message" {
   stub_pushover
   run -0 env PATH="$WORK/bin:$PATH" STUB_ARGS="$WORK/args" bash -c \
-    'printf "%s" "$1" | bash "$2"' _ '{}' "$HOOKS/notify-idle.sh"
+    'bash "$2" <<< "$1"' _ '{}' "$HOOKS/notify-idle.sh"
   grep -Fqx 'Claude is waiting for input' "$WORK/args"
 }
 
 @test "notify-idle: names Copilot CLI when it is the host" {
   stub_pushover
   run -0 env PATH="$WORK/bin:$PATH" STUB_ARGS="$WORK/args" COPILOT_PROJECT_DIR="$WORK" bash -c \
-    'printf "%s" "$1" | bash "$2"' _ '{}' "$HOOKS/notify-idle.sh"
+    'bash "$2" <<< "$1"' _ '{}' "$HOOKS/notify-idle.sh"
   grep -Fqx 'Copilot CLI' "$WORK/args"
   grep -Fqx 'Copilot CLI is waiting for input' "$WORK/args"
 }
@@ -499,7 +499,7 @@ EOF
 @test "notify-idle: shell metacharacters survive as one literal argument" {
   stub_pushover
   run -0 env PATH="$WORK/bin:$PATH" STUB_ARGS="$WORK/args" bash -c \
-    'printf "%s" "$1" | bash "$2"' _ \
+    'bash "$2" <<< "$1"' _ \
     '{"message":"done $(id -u) \"quoted\" & more"}' "$HOOKS/notify-idle.sh"
   grep -Fqx 'done $(id -u) "quoted" & more' "$WORK/args"
   # The substitution must not have run: the caller's uid must not appear.
@@ -511,6 +511,6 @@ EOF
   # pushover (which lives in ~/.local/bin) nor osascript (macOS-only), so
   # both branches miss and the hook must still exit 0 rather than erroring.
   run -0 env PATH="/usr/bin:/bin" bash -c \
-    'printf "%s" "$1" | bash "$2"' _ '{"message":"x"}' "$HOOKS/notify-idle.sh"
+    'bash "$2" <<< "$1"' _ '{"message":"x"}' "$HOOKS/notify-idle.sh"
   [ -z "$output" ]
 }

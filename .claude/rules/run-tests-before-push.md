@@ -57,7 +57,8 @@ paths still runs the suite and still fails on red.
 `.pre-commit-config.yaml` runs the suite at the `pre-push` stage when the
 pushed commits change a file under the covered paths. A docs-only push skips
 it, because nothing the suite asserts can change. CI
-(`.github/workflows/tests.yml`) runs it again on every PR to `main`.
+(`.github/workflows/tests.yml`) runs it again on every PR, stacked PRs
+included.
 Bypassing the hook is forbidden — see `.claude/rules/no-hook-bypass.md`.
 
 The suite takes about five minutes (1280 tests). It runs per push rather than

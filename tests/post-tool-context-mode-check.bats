@@ -26,8 +26,8 @@ setup()
 
 check()
 {
-  jq -cn --arg tool "$1" --arg resp "$2" \
-    '{tool_name: $tool, tool_response: $resp}' | bash "$HOOK"
+  bash "$HOOK" <<< "$(jq -cn --arg tool "$1" --arg resp "$2" \
+    '{tool_name: $tool, tool_response: $resp}')"
 }
 
 @test "post-tool-context-mode-check: no-ops under Copilot CLI" {

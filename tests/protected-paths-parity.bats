@@ -54,14 +54,15 @@ rule_paths()
 @test "protected-paths-parity: every vendored path is refused by all three hooks" {
   local p failed=""
   while IFS= read -r p; do
-    jq -cn --arg fp "$REPO/$p" '{tool_name: "Edit", tool_input: {file_path: $fp}}' \
-      | bash "$HOOKS/pre-edit-block.sh" 2> /dev/null && failed+="pre-edit-block: $p"$'\n'
+    bash "$HOOKS/pre-edit-block.sh" 2> /dev/null \
+      <<< "$(jq -cn --arg fp "$REPO/$p" '{tool_name: "Edit", tool_input: {file_path: $fp}}')" \
+      && failed+="pre-edit-block: $p"$'\n'
 
-    jq -cn --arg c "rm $p" '{tool_input: {code: $c}}' \
-      | bash "$HOOKS/pre-ctx-write-guard.sh" 2> /dev/null && failed+="pre-ctx-write-guard: $p"$'\n'
+    bash "$HOOKS/pre-ctx-write-guard.sh" 2> /dev/null \
+      <<< "$(jq -cn --arg c "rm $p" '{tool_input: {code: $c}}')" \
+      && failed+="pre-ctx-write-guard: $p"$'\n'
 
-    jq -cn --arg c "rm $p" '{tool_input: {command: $c}}' \
-      | bash "$HOOKS/pre-bash-route.sh" \
+    bash "$HOOKS/pre-bash-route.sh" <<< "$(jq -cn --arg c "rm $p" '{tool_input: {command: $c}}')" \
       | jq -e '.hookSpecificOutput.permissionDecision == "deny"' > /dev/null \
       || failed+="pre-bash-route: $p"$'\n'
   done < <(rule_paths)

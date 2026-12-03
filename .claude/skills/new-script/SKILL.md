@@ -64,4 +64,4 @@ Run the shell-validate skill checks (syntax + shellcheck).
 
 - `x-` prefix for standalone utilities (e.g., `x-ssl-expiry-date`)
 - Short names for frequently used commands (e.g., `a`, `ad`, `ae`)
-- `git-` prefix for git subcommands (e.g., `git-dirty`)
+- `git-` prefix for git subcommands (e.g., `git-fsck-dirs`)

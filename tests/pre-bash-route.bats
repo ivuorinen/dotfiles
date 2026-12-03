@@ -26,7 +26,7 @@ setup()
 decision()
 {
   local out
-  out=$(printf '{"tool_input":{"command":%s}}' "$(jq -Rn --arg c "$1" '$c')" | bash "$HOOK")
+  out=$(bash "$HOOK" <<< "$(printf '{"tool_input":{"command":%s}}' "$(jq -Rn --arg c "$1" '$c')")")
   # Empty stdout is the no-decision case. It cannot be folded into jq's `//`
   # default: jq given no input produces no output, so the fallback never runs
   # and the caller compares against an empty string instead of "allow".
@@ -277,7 +277,7 @@ decision()
 # blocking every Bash call in the session, not just this one.
 @test "pre-bash-route: a bare wrapper terminates instead of looping" {
   for c in xargs timeout command nohup exec time stdbuf nice ionice builtin; do
-    run timeout 5 bash -c 'printf "{\"tool_input\":{\"command\":\"$1\"}}" | bash "$2"' _ "$c" "$HOOK"
+    run timeout 5 bash -c 'bash "$2" <<< "{\"tool_input\":{\"command\":\"$1\"}}"' _ "$c" "$HOOK"
     [ "$status" -ne 124 ]
   done
 }
@@ -295,7 +295,7 @@ with_prompt()
 
 @test "pre-bash-route: BASH_OK passes through and strips the marker when the user named the command" {
   with_prompt 'please run cat on the readme'
-  run bash -c 'printf "{\"tool_input\":{\"command\":\"BASH_OK cat README.md\"}}" | bash "$1"' _ "$HOOK"
+  run bash -c 'bash "$1" <<< "{\"tool_input\":{\"command\":\"BASH_OK cat README.md\"}}"' _ "$HOOK"
   [ "$status" -eq 0 ]
   [ "$(printf '%s' "$output" | jq -r '.hookSpecificOutput.permissionDecision')" = "allow" ]
   [ "$(printf '%s' "$output" | jq -r '.hookSpecificOutput.updatedInput.command')" = "cat README.md" ]
@@ -425,8 +425,7 @@ with_prompt()
 # (which BASH_OK overrides) fails.
 policy_denied()
 {
-  printf '{"tool_input":{"command":%s}}' "$(jq -Rn --arg c "$1" '$c')" \
-    | bash "$HOOK" \
+  bash "$HOOK" <<< "$(printf '{"tool_input":{"command":%s}}' "$(jq -Rn --arg c "$1" '$c')")" \
     | jq -e '.hookSpecificOutput.permissionDecisionReason | contains("BASH_OK does not override")' > /dev/null
 }
 
@@ -493,10 +492,10 @@ policy_denied()
 # the policy tier and the secrets guard entirely (agent-loopholes-468c93a6).
 # They block now, as pre-edit-block.sh always did.
 @test "pre-bash-route: malformed input and a missing jq fail closed" {
-  run bash -c 'printf "not json" | bash "$1"' _ "$HOOK"
+  run bash -c 'bash "$1" <<< "not json"' _ "$HOOK"
   [ "$status" -eq 2 ]
   [[ "$output" == *"fails closed"* ]]
-  run /bin/bash -c 'printf "{\"tool_input\":{\"command\":\"git add -A\"}}" | PATH=/nonexistent /bin/bash "$1"' _ "$HOOK"
+  run /bin/bash -c 'PATH=/nonexistent /bin/bash "$1" <<< "{\"tool_input\":{\"command\":\"git add -A\"}}"' _ "$HOOK"
   [ "$status" -eq 2 ]
   [[ "$output" == *"jq is not on PATH"* ]]
 }
@@ -806,7 +805,7 @@ EOF"
   if PATH="$bin:/usr/bin:/bin" command -v shfmt > /dev/null; then
     skip "shfmt is installed in a system directory"
   fi
-  run /bin/bash -c 'printf "{\"tool_input\":{\"command\":\"git add -A\"}}" | PATH="$2:/usr/bin:/bin" /bin/bash "$1"' _ "$HOOK" "$bin"
+  run /bin/bash -c 'PATH="$2:/usr/bin:/bin" /bin/bash "$1" <<< "{\"tool_input\":{\"command\":\"git add -A\"}}"' _ "$HOOK" "$bin"
   [ "$status" -eq 0 ]
   [ "$(printf '%s' "$output" | jq -r '.hookSpecificOutput.permissionDecision')" = "deny" ]
   [[ "$output" == *"shfmt is not on PATH"* ]]

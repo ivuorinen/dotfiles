@@ -49,5 +49,18 @@ age = "1.3.2"
 tmux = "3.7c"
 jq = "1.8.2"
 
+# Repo-only: the helper libraries every test uses (tests/setup_suite.bash
+# loads them once per run) and the engine `bats --jobs` runs through.
+# No shell outside the repo needs them, so config/mise/config.toml has none.
+# bats-assert 2.2+ brings the stderr assertions; bats-all bundles 2.1.0.
+"npm:bats-assert" = "2.2.4"
+"npm:bats-support" = "0.3.0"
+# npm's bats-file is a security placeholder for a removed malicious package
+# and the GitHub releases carry no assets, so this takes the tag's source
+# archive. Renovate does not read the http backend: bump this by hand, and
+# take the new checksum from `mise lock` (.mise/mise.lock is not committed).
+"http:bats-file" = { version = "0.4.0", url = "https://github.com/bats-core/bats-file/archive/refs/tags/v{{ version }}.tar.gz", checksum = "sha256:9b69043241f3af1c2d251f89b4fcafa5df3f05e97b89db18d7c9bdf5731bb27a" }
+rush = "0.11.1"
+
 # Quality gates are file tasks in .mise/tasks/, one script per task (`mise
 # tasks` lists them). `mise run lint` is what CI and the Stop hook run.

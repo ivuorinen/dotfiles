@@ -4,8 +4,9 @@ name: Lint Code Base
 
 # yamllint disable-line
 on:
+  # Every PR, not only PRs into main: a stacked PR targets the branch below
+  # it and must be linted against that base before GitHub retargets it.
   pull_request:
-    branches: [main]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

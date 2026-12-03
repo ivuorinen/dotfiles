@@ -1,12 +1,14 @@
 #!/usr/bin/env bats
-# Tests for local/bin/x-palette-probe. bats run() gives the script
-# /dev/null for stdin, so every colour query takes the no-tty path; the
-# OSC round trip itself needs a real terminal and is not tested here.
+# Tests for local/bin/x-palette-probe. common_setup points stdin at
+# /dev/null, so every colour query takes the no-tty path; the OSC round
+# trip itself needs a real terminal and is not tested here.
 
 bats_require_minimum_version 1.5.0
 
 setup()
 {
+  load 'test_helper/common'
+  common_setup
   export DOTFILES="$PWD"
   TMPDIR_TEST=$(mktemp -d)
   export TMPDIR_TEST
