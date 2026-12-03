@@ -143,8 +143,9 @@ vim_scheme()
 # rather than the one under test. A copy, because vim.pack rewrites
 # nvim-pack-lock.json with every plugin installed in the shared data dir, so a
 # run against the checkout itself dirtied the tracked lockfile. The first
-# start does that repair and reports it on stderr without a newline, so it is
-# done here rather than in a run whose last line a test reads.
+# start does that repair and reports it on stderr without a newline, so
+# nvim_config runs it before a test reads a start's last line; nvim_config_copy
+# leaves it to the test that watches the first start.
 #
 # The copy's init.lua first turns the setup() of mason-tool-installer
 # (auto_install, auto_update), mason-conform and mason-lspconfig (whose
@@ -153,18 +154,29 @@ vim_scheme()
 # jobs outlive a headless nvim, and they race bats' cleanup of the test's
 # directory. Linking the real mason dir instead would let auto_update rewrite
 # the developer's packages from inside the suite.
-nvim_config()
+nvim_config_copy()
 {
-  [ -d "$TMPDIR_TEST/xdg/nvim" ] || {
-    mkdir -p "$TMPDIR_TEST/xdg" && cp -R "$ROOT/config/nvim" "$TMPDIR_TEST/xdg/nvim"
+  local xdg="$TMPDIR_TEST/xdg"
+  if [[ ! -d "$xdg/nvim" ]]; then
+    mkdir -p "$xdg"
+    cp -R "$ROOT/config/nvim" "$xdg/nvim"
     {
       printf '%s\n' "for _, m in ipairs { 'mason-tool-installer', 'mason-conform', 'mason-lspconfig' } do" \
         '  package.preload[m] = function() return { setup = function() end } end' 'end'
       cat "$ROOT/config/nvim/init.lua"
-    } > "$TMPDIR_TEST/xdg/nvim/init.lua"
-    XDG_CONFIG_HOME="$TMPDIR_TEST/xdg" timeout 60 nvim --headless +qa > /dev/null 2>&1
-  }
-  printf '%s\n' "$TMPDIR_TEST/xdg"
+    } > "$xdg/nvim/init.lua"
+  fi
+  printf '%s\n' "$xdg"
+}
+
+nvim_config()
+{
+  local xdg="$TMPDIR_TEST/xdg"
+  if [[ ! -d "$xdg/nvim" ]]; then
+    nvim_config_copy > /dev/null
+    XDG_CONFIG_HOME="$xdg" timeout 60 nvim --headless +qa > /dev/null 2>&1
+  fi
+  printf '%s\n' "$xdg"
 }
 
 nvim_scheme()
@@ -182,7 +194,9 @@ nvim_scheme()
   # nvim-treesitter and mason fetch with curl or wget. Every child process goes
   # through vim.uv.spawn, which --cmd wraps before init.lua runs, so each
   # command nvim starts is reported; the sleep gives deferred jobs their turn.
-  run --separate-stderr env XDG_CONFIG_HOME="$(nvim_config)" timeout 60 nvim --headless \
+  # The start watched is the copy's first. A missing parser is fetched then,
+  # into the linked parser dir, so a later start would find nothing to fetch.
+  run --separate-stderr env XDG_CONFIG_HOME="$(nvim_config_copy)" timeout 60 nvim --headless \
     --cmd "lua local spawn = vim.uv.spawn; vim.uv.spawn = function(p, ...) io.stdout:write('spawned ' .. p .. '\n'); return spawn(p, ...) end" \
     '+sleep 2' +qa
   assert_success
