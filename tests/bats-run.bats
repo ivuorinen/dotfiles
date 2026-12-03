@@ -123,6 +123,16 @@ stub_path()
   assert_line "ARG:$DOTFILES/tests/"
 }
 
+@test "bats-run: a flag's value is not a test path, even when a directory has its name" {
+  stub_path none
+  # The working directory is the repo root, where the scripts tag is also a directory.
+  assert_dir_exists scripts
+  run_wrapper PATH="$STUB_PATH" "$RUN" --filter-tags scripts
+  assert_success
+  assert_output --partial "$(printf 'ARG:--filter-tags\nARG:scripts')"
+  assert_line "ARG:$DOTFILES/tests/"
+}
+
 @test "bats-run: a test path, even a missing .bats file, adds no tests/" {
   stub_path none
   run_wrapper PATH="$STUB_PATH" "$RUN" "$FIX/sample.bats"

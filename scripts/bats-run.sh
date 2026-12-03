@@ -29,14 +29,28 @@ trap 'rm -rf -- "$report_dir"' EXIT
 # Flags alone (`bats-run.sh --filter-tags theme`) still mean the suite. An
 # argument names a test path when it exists or ends in .bats: the suffix keeps
 # a missing file a path, so bats reports it instead of the whole suite
-# running. A flag value that is also a path counts as one; tag names are not.
+# running. The word after an option that takes a value is that value, never a
+# test path: `--filter-tags scripts` names a tag, not the scripts/ directory.
+# The list is every option bats 1.14's parser reads a value for.
 # ${1+"$@"}: bash before 4.4 calls an empty "$@" unbound under set -u.
 has_path=0
 jobs_given=0
+is_value=0
 for arg in ${1+"$@"}; do
-  [[ -e "$arg" || "$arg" == *.bats ]] && has_path=1
+  if ((is_value)); then
+    is_value=0
+    continue
+  fi
   case "$arg" in
-    -j | -j[0-9]* | --jobs | --jobs=*) jobs_given=1 ;;
+    -j | --jobs)
+      jobs_given=1
+      is_value=1
+      ;;
+    -j[0-9]* | --jobs=*) jobs_given=1 ;;
+    -f | --filter | --negative-filter | --filter-status | --filter-tags | -F | --formatter | --report-formatter) is_value=1 ;;
+    -o | --output | --gather-test-outputs-in | --setup-suite-file | --tempdir) is_value=1 ;;
+    --code-quote-style | --line-reference-format | --parallel-binary-name) is_value=1 ;;
+    *) [[ -e "$arg" || "$arg" == *.bats ]] && has_path=1 ;;
   esac
 done
 ((has_path)) || set -- ${1+"$@"} "$root/tests/"
