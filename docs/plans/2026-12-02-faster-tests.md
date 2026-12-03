@@ -180,8 +180,9 @@ Merging is yours. GitHub retargets each upper PR to `main` once the PR below it 
       after PR 1 merges, run `scripts/install-completions.sh` there, then delete any remaining `git-dirty-sh`
       completion, markdown or man page. Until then `main` still carries the script, so they are current there.
     - Verify:
-        - `git grep -n 'git-dirty-sh'` matches only the historical `docs/audit/findings/resolved.jsonl`;
-        - `git grep -n 'tests/git-dirty'` matches nothing;
+        - `git grep -n 'git-dirty-sh' -- ':!docs/plans/2026-12-02-faster-tests.md'` matches nothing;
+        - `git grep -n 'tests/git-dirty' -- ':!docs/plans/2026-12-02-faster-tests.md'` matches only the historical
+          `docs/audit/findings/resolved.jsonl`;
         - `bats --count tests/` reports 1425.
     - Commit: `chore(bin)!: remove git-dirty-sh, superseded by ivuorinen/git-dirty`, with the footer
       `BREAKING CHANGE: git-dirty-sh and its completions and man page are removed; use git-dirty from
