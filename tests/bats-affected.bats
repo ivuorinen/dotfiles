@@ -14,13 +14,13 @@ setup()
   AFFECTED="$BATS_TEST_DIRNAME/../scripts/bats-affected.sh"
 }
 
-# stub_bats — sets STUB to a directory holding a bats that prints its
-# arguments instead of running anything.
+# stub_bats [status] — sets STUB to a directory holding a bats that prints its
+# arguments instead of running anything, then exits with status (default 0).
 stub_bats()
 {
   STUB="$BATS_TEST_TMPDIR/stub"
   mkdir -p "$STUB"
-  printf '%s\n' '#!/usr/bin/env bash' 'printf "ARG:%s\n" "$@"' > "$STUB/bats"
+  printf '%s\n' '#!/usr/bin/env bash' 'printf "ARG:%s\n" "$@"' "exit ${1:-0}" > "$STUB/bats"
   chmod +x "$STUB/bats"
 }
 
@@ -96,6 +96,13 @@ unmatched()
   assert_line "ARG:tests/x-hr.bats"
   refute_line "ARG:$DOTFILES/tests/"
   assert_stderr --partial "bats-affected: running 1 test file(s): tests/x-hr.bats"
+}
+
+@test "bats-affected: a failing run exits with bats' own status, so the push stops" {
+  stub_bats 3
+  run --separate-stderr env PATH="$STUB:$PATH" "$AFFECTED" tests/x-hr.bats
+  assert_failure 3
+  assert_line "ARG:tests/x-hr.bats"
 }
 
 @test "bats-affected: without --list a shared file runs the whole suite" {
