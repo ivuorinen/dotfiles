@@ -51,9 +51,10 @@ done
 selection=""
 add()
 { # <test file>: add once, keeping the order paths named them
+  local file="$1"
   case $'\n'"$selection"$'\n' in
-    *$'\n'"$1"$'\n'*) ;;
-    *) selection="$selection${selection:+$'\n'}$1" ;;
+    *$'\n'"$file"$'\n'*) ;;
+    *) selection="$selection${selection:+$'\n'}$file" ;;
   esac
   return 0
 }
@@ -71,14 +72,17 @@ for p in ${paths[@]+"${paths[@]}"}; do
       full="$p"
       break
       ;;
+    *)
+      # Any other path is matched by its name and its path below.
+      ;;
   esac
   base=${p##*/}
   stem=${base%.*}
   [[ -f "tests/$stem.bats" ]] && add "tests/$stem.bats"
   patterns=(-e "$p")
-  case "$base" in
-    dfm-*) patterns+=(-e "dfm ${base#dfm-}") ;;
-  esac
+  if [[ $base == dfm-* ]]; then
+    patterns+=(-e "dfm ${base#dfm-}")
+  fi
   while IFS= read -r t; do
     add "$t"
   done < <(
