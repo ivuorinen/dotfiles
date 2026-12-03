@@ -95,6 +95,10 @@ After scaffolding, the user should:
 
 1. Replace the placeholder `@test` blocks with real behaviour
     assertions.
-2. Run `scripts/bats-affected.sh --list local/bin/<script>` to confirm
+2. Run `bats tests/<script>.bats` and fix the script or the test until
+    every case passes. The run at scaffold time checked the placeholders,
+    not these assertions, and `.claude/rules/run-tests-before-push.md`
+    asks for this run before each commit.
+3. Run `scripts/bats-affected.sh --list local/bin/<script>` to confirm
     the pre-push hook picks the new file.
-3. Commit the scaffold + behaviour tests together.
+4. Commit the scaffold + behaviour tests together.
