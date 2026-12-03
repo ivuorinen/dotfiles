@@ -54,9 +54,12 @@ stub_bats()
 }
 
 @test "bats-affected: the test helper, hook libraries and runners select the whole suite" {
+  # Each path must exist: the selector matches path strings, so a misspelt
+  # library name in both lists would pass while the real file ran nothing.
   local p
   for p in tests/test_helper/common.bash tests/setup_suite.bash .claude/hooks/lib/host.sh \
-    scripts/bats-run.sh scripts/bats-affected.sh local/bin/msgr; do
+    scripts/bats-run.sh scripts/bats-affected.sh local/bin/msgr config/theme/_lib.sh; do
+    assert_file_exists "$p"
     run --separate-stderr "$AFFECTED" --list "$p"
     assert_output tests/
   done

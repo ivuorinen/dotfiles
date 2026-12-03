@@ -66,7 +66,7 @@ for p in ${paths[@]+"${paths[@]}"}; do
       continue
       ;;
     tests/* | config/lib.sh | config/shared.sh | config/exports | config/alias | \
-      local/bin/msgr | local/bin/dfm-lib | config/theme/lib.sh | .claude/hooks/lib/* | \
+      local/bin/msgr | local/bin/dfm-lib | config/theme/_lib.sh | .claude/hooks/lib/* | \
       scripts/bats-run.sh | scripts/bats-affected.sh)
       full="$p"
       break

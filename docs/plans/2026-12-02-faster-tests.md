@@ -344,7 +344,7 @@ Merging is yours. GitHub retargets each upper PR to `main` once the PR below it 
         - a `tests/*.bats` file selects itself;
         - any other path under `tests/` triggers the full suite;
         - a shared file triggers the full suite: `config/lib.sh`, `config/shared.sh`, `config/exports`,
-          `config/alias`, `local/bin/msgr`, `local/bin/dfm-lib`, `config/theme/lib.sh`, `.claude/hooks/lib/*`,
+          `config/alias`, `local/bin/msgr`, `local/bin/dfm-lib`, `config/theme/_lib.sh`, `.claude/hooks/lib/*`,
           `scripts/bats-run.sh` and `scripts/bats-affected.sh`;
         - anything else selects `tests/<stem>.bats`, plus every test file containing the repo-relative path, the
           basename as a whole word, or the dispatcher form (`dfm-install` → `dfm install`). Patterns go to
