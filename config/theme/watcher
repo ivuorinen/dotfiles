@@ -52,23 +52,35 @@ state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles-theme"
 mkdir -p -- "$state_dir"
 pidfile="$state_dir/daemon.pid"
 
-if ! _acquire_lock "$pidfile"; then
-  _log "INFO watcher: another instance holds $pidfile; exiting"
-  exit 1
-fi
+# Empty the pidfile while it names this watcher. One that loses the lock
+# never wrote its pid there, so its exit leaves the holder's pid in place.
+_release_pidfile()
+{
+  local held=""
+  read -r held 2> /dev/null < "$pidfile"
+  [[ "$held" == "$$" ]] && : > "$pidfile"
+  return 0
+}
 
 # Cleanup lives on EXIT only; each signal trap exits with 128+signo,
-# which fires the EXIT trap. The lock is the flock on fd 9, which the
-# kernel drops when this process exits, so the trap only empties the
-# pidfile: unlinking a lock file is never safe (_acquire_lock).
+# which fires the EXIT trap. The traps go in before the lock: a TERM that
+# arrived after _acquire_lock wrote the pid but before them took the
+# default action and left the pid behind. The lock is the flock on fd 9,
+# which the kernel drops when this process exits, so the trap only empties
+# the pidfile: unlinking a lock file is never safe (_acquire_lock).
 # The Linux monitor pipeline runs in the background (see below); killing
 # it takes it down with the watcher so no orphaned reader keeps calling
 # apply. `jobs -p` and `kill` are builtins, so this holds where pkill is
 # not installed; `pkill -P $$` also catches any other child.
-trap 'kill $(jobs -p) 2> /dev/null; pkill -P $$ 2> /dev/null; : > "$pidfile"' EXIT
+trap 'kill $(jobs -p) 2> /dev/null; pkill -P $$ 2> /dev/null; _release_pidfile' EXIT
 trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
+
+if ! _acquire_lock "$pidfile"; then
+  _log "INFO watcher: another instance holds $pidfile; exiting"
+  exit 1
+fi
 
 apply_cmd="$(dirname -- "$0")/apply"
 

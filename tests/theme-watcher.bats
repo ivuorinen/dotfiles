@@ -218,15 +218,18 @@ echo Dark
 STUB
   chmod +x "$BIN/defaults"
   PATH="$ISO_PATH" "$WATCHER" --source macos 3>&- > /dev/null 2>&1 &
-  local first=$! _
+  local first=$! held _
   for _ in $(seq 1 50); do
     [[ -s "$TMPDIR_TEST/dotfiles-theme/daemon.pid" ]] && break
     sleep 0.1
   done
   run "$WATCHER" --source stub --stub-input /dev/null
+  held=$(< "$TMPDIR_TEST/dotfiles-theme/daemon.pid")
   kill "$first"
   wait "$first" || true
   assert_failure 1
+  # The second watcher's EXIT trap ran too; it must leave the holder's pid.
+  assert_equal "$held" "$first"
 }
 
 # Without a lock tool the watcher cannot hold its singleton lock. It must
