@@ -1,5 +1,7 @@
 #!/usr/bin/env bats
 
+# bats file_tags=bin
+
 bats_require_minimum_version 1.5.0
 
 # x-multi-ping resolves hostnames with dig and pings every address it finds.
@@ -8,8 +10,10 @@ bats_require_minimum_version 1.5.0
 
 setup()
 {
+  load 'test_helper/common'
+  common_setup
   MP="$BATS_TEST_DIRNAME/../local/bin/x-multi-ping"
-  TMP="$(mktemp -d)"
+  TMP="$BATS_TEST_TMPDIR/tmp"
   mkdir -p "$TMP/bin"
   CALLS="$TMP/calls"
   : > "$CALLS"
@@ -37,11 +41,6 @@ STUB
   chmod +x "$TMP/bin/dig" "$TMP/bin/ping" "$TMP/bin/ping6"
 }
 
-teardown()
-{
-  rm -rf "$TMP"
-}
-
 mping()
 {
   run env PATH="$TMP/bin" "$MP" "$@"
@@ -49,46 +48,46 @@ mping()
 
 @test "multi-ping: --help exits 0 and shows the options" {
   mping --help
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"--loop"* ]]
-  [[ "$output" == *"--sleep"* ]]
+  assert_success
+  assert_output --partial -- "--loop"
+  assert_output --partial -- "--sleep"
 }
 
 @test "multi-ping: no hostname is an error" {
   mping
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"Usage"* ]]
+  assert_failure 1
+  assert_output --partial "Usage"
 }
 
 @test "multi-ping: an unknown option is rejected" {
   mping --bogus example.com
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"Unknown option"* ]]
+  assert_failure 1
+  assert_output --partial "Unknown option"
 }
 
 @test "multi-ping: --sleep rejects a non-numeric value" {
   mping --sleep abc example.com
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"numeric"* ]]
+  assert_failure 1
+  assert_output --partial "numeric"
 }
 
 @test "multi-ping: --sleep=N is validated the same as --sleep N" {
   mping --sleep=abc example.com
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"numeric"* ]]
+  assert_failure 1
+  assert_output --partial "numeric"
 }
 
 @test "multi-ping: --sleep with no value at all is an error" {
   mping --sleep
-  [ "$status" -eq 1 ]
+  assert_failure 1
 }
 
 @test "multi-ping: a missing dig aborts and says which tool is missing" {
   rm "$TMP/bin/dig"
   mping example.com
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"dig"* ]]
-  [[ "$output" == *"Aborting"* ]]
+  assert_failure 1
+  assert_output --partial "dig"
+  assert_output --partial "Aborting"
 }
 
 @test "multi-ping: strips a URI scheme before resolving" {
@@ -111,21 +110,21 @@ mping()
 
 @test "multi-ping: reports a reachable address as alive" {
   mping example.com
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"Host example.com - 192.0.2.1 - alive"* ]]
-  [[ "$output" == *"Host example.com - 2001:db8::1 - alive"* ]]
+  assert_success
+  assert_output --partial "Host example.com - 192.0.2.1 - alive"
+  assert_output --partial "Host example.com - 2001:db8::1 - alive"
 }
 
 @test "multi-ping: reports an unreachable address as FAILED" {
   run env PATH="$TMP/bin" PING_EXIT=1 "$MP" example.com
-  [[ "$output" == *"192.0.2.1 - FAILED"* ]]
-  [[ "$output" != *"alive"* ]]
+  assert_output --partial "192.0.2.1 - FAILED"
+  refute_output --partial "alive"
 }
 
 @test "multi-ping: warns instead of pinging when a name does not resolve" {
   run env PATH="$TMP/bin" DIG_EMPTY=1 "$MP" example.com
-  [[ "$output" == *"WARNING: Failed to resolve example.com [A]"* ]]
-  [[ "$output" == *"WARNING: Failed to resolve example.com [AAAA]"* ]]
+  assert_output --partial "WARNING: Failed to resolve example.com [A]"
+  assert_output --partial "WARNING: Failed to resolve example.com [AAAA]"
   run ! grep -q '^ping ' "$CALLS"
 }
 

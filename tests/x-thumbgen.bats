@@ -1,5 +1,7 @@
 #!/usr/bin/env bats
 
+# bats file_tags=bin
+
 bats_require_minimum_version 1.5.0
 
 # x-thumbgen walks a directory and shells out to ImageMagick for each image.
@@ -10,8 +12,10 @@ bats_require_minimum_version 1.5.0
 
 setup()
 {
+  load 'test_helper/common'
+  common_setup
   TG="$BATS_TEST_DIRNAME/../local/bin/x-thumbgen"
-  TMP="$(mktemp -d)"
+  TMP="$BATS_TEST_TMPDIR/tmp"
   mkdir -p "$TMP/bin" "$TMP/src/nested"
   CALLS="$TMP/calls"
   : > "$CALLS"
@@ -46,11 +50,6 @@ STUB
   printf 'x\n' > "$TMP/src/nested/deep.png"
 }
 
-teardown()
-{
-  rm -rf "$TMP"
-}
-
 tg()
 {
   run env PATH="$TMP/bin" "$TG" "$@"
@@ -58,86 +57,86 @@ tg()
 
 @test "thumbgen: -h prints usage and exits 0" {
   tg -h
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"Usage:"* ]]
+  assert_success
+  assert_output --partial "Usage:"
 }
 
 @test "thumbgen: --help prints usage and exits 0" {
   tg --help
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"Usage:"* ]]
+  assert_success
+  assert_output --partial "Usage:"
 }
 
 @test "thumbgen: an unknown long option is rejected" {
   tg --frobnicate "$TMP/src"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"Unknown option --frobnicate"* ]]
+  assert_failure 1
+  assert_output --partial "Unknown option --frobnicate"
 }
 
 @test "thumbgen: an invalid short option is rejected" {
   tg -z "$TMP/src"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"Invalid option"* ]]
+  assert_failure 1
+  assert_output --partial "Invalid option"
 }
 
 @test "thumbgen: -o without a value is rejected" {
   tg -o
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"requires an argument"* ]]
+  assert_failure 1
+  assert_output --partial "requires an argument"
 }
 
 @test "thumbgen: no source directory is an error" {
   tg
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"Source directory not specified"* ]]
+  assert_failure 1
+  assert_output --partial "Source directory not specified"
 }
 
 @test "thumbgen: a source directory that does not exist is an error" {
   tg "$TMP/nope"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"does not exist"* ]]
+  assert_failure 1
+  assert_output --partial "does not exist"
 }
 
 @test "thumbgen: refuses to run without ImageMagick" {
   rm "$TMP/bin/magick"
   tg "$TMP/src"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"'magick' command not found"* ]]
+  assert_failure 1
+  assert_output --partial "'magick' command not found"
 }
 
 @test "thumbgen: refuses to run without mimetype" {
   rm "$TMP/bin/mimetype"
   tg "$TMP/src"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"'mimetype' command not found"* ]]
+  assert_failure 1
+  assert_output --partial "'mimetype' command not found"
 }
 
 @test "thumbgen: writes the thumbnail next to the source by default" {
   tg "$TMP/src"
-  [ "$status" -eq 0 ]
-  [ -f "$TMP/src/photo_thumb.jpg" ]
+  assert_success
+  assert_file_exists "$TMP/src/photo_thumb.jpg"
 }
 
 @test "thumbgen: -o sends thumbnails to another directory" {
   tg -o "$TMP/out" "$TMP/src"
-  [ -f "$TMP/out/photo_thumb.jpg" ]
-  [ ! -f "$TMP/src/photo_thumb.jpg" ]
+  assert_file_exists "$TMP/out/photo_thumb.jpg"
+  assert_file_not_exists "$TMP/src/photo_thumb.jpg"
 }
 
 @test "thumbgen: mirrors the source subdirectories under the output" {
   tg -o "$TMP/out" "$TMP/src"
-  [ -f "$TMP/out/nested/deep_thumb.png" ]
+  assert_file_exists "$TMP/out/nested/deep_thumb.png"
 }
 
 @test "thumbgen: -s sets the suffix" {
   tg -s -small -o "$TMP/out" "$TMP/src"
-  [ -f "$TMP/out/photo-small.jpg" ]
+  assert_file_exists "$TMP/out/photo-small.jpg"
 }
 
 @test "thumbgen: skips a file ImageMagick cannot read" {
   tg -o "$TMP/out" "$TMP/src"
-  [[ "$output" == *"Skipping unsupported MIME type 'text/plain'"* ]]
-  [ ! -f "$TMP/out/notes_thumb.txt" ]
+  assert_output --partial "Skipping unsupported MIME type 'text/plain'"
+  assert_file_not_exists "$TMP/out/notes_thumb.txt"
 }
 
 @test "thumbgen: does not make thumbnails of its own thumbnails" {
@@ -145,7 +144,7 @@ tg()
   # output defaults to the source.
   tg "$TMP/src"
   tg "$TMP/src"
-  [ ! -f "$TMP/src/photo_thumb_thumb.jpg" ]
+  assert_file_not_exists "$TMP/src/photo_thumb_thumb.jpg"
 }
 
 @test "thumbgen: passes the resize, background and extent settings to magick" {
@@ -158,22 +157,22 @@ tg()
 
 @test "thumbgen: THUMB_SOURCE is used when no directory is given" {
   run env PATH="$TMP/bin" THUMB_SOURCE="$TMP/src" THUMB_OUTPUT="$TMP/out" "$TG"
-  [ "$status" -eq 0 ]
-  [ -f "$TMP/out/photo_thumb.jpg" ]
+  assert_success
+  assert_file_exists "$TMP/out/photo_thumb.jpg"
 }
 
 @test "thumbgen: a positional directory overrides THUMB_SOURCE" {
   mkdir -p "$TMP/other"
   printf 'x\n' > "$TMP/other/only.jpg"
   run env PATH="$TMP/bin" THUMB_SOURCE="$TMP/src" "$TG" -o "$TMP/out" "$TMP/other"
-  [ -f "$TMP/out/only_thumb.jpg" ]
-  [ ! -f "$TMP/out/photo_thumb.jpg" ]
+  assert_file_exists "$TMP/out/only_thumb.jpg"
+  assert_file_not_exists "$TMP/out/photo_thumb.jpg"
 }
 
 @test "thumbgen: one failed conversion does not stop the run" {
   run env PATH="$TMP/bin" MAGICK_FAIL=1 "$TG" -o "$TMP/out" "$TMP/src"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"Failed to generate thumbnail"* ]]
+  assert_success
+  assert_output --partial "Failed to generate thumbnail"
   # Both images were still attempted.
   [ "$(grep -c '^magick ' "$CALLS")" -eq 2 ]
 }

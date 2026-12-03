@@ -2,12 +2,17 @@
 # Tests for local/bin/x-organize-audiobooks.py. Every fixture is an empty file
 # in a throwaway folder: the script only renames, so no audio is needed.
 
+# bats file_tags=bin
+
 bats_require_minimum_version 1.5.0
 
 setup()
 {
+  load 'test_helper/common'
+  common_setup
   SCRIPT="$BATS_TEST_DIRNAME/../local/bin/x-organize-audiobooks.py"
-  TMPDIR_TEST="$(mktemp -d)"
+  TMPDIR_TEST="$BATS_TEST_TMPDIR/work"
+  mkdir -p "$TMPDIR_TEST"
   export TMPDIR_TEST
   LIB="$TMPDIR_TEST/lib"
   mkdir -p "$LIB"
@@ -16,7 +21,6 @@ setup()
 teardown()
 {
   chmod -R u+w "$TMPDIR_TEST" 2> /dev/null || true
-  rm -rf "$TMPDIR_TEST"
 }
 
 book()
@@ -43,14 +47,14 @@ EOF
 
 @test "x-organize-audiobooks: prints usage on --help" {
   run python3 "$SCRIPT" --help
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"usage:"* ]]
+  assert_success
+  assert_output --partial "usage:"
 }
 
 @test "x-organize-audiobooks: exits 2 when DIR is not a directory" {
   run --separate-stderr python3 "$SCRIPT" -n "$TMPDIR_TEST/missing"
-  [ "$status" -eq 2 ]
-  [[ "$stderr" == *"is not a directory"* ]]
+  assert_failure 2
+  assert_stderr --partial "is not a directory"
 }
 
 @test "x-organize-audiobooks: dry run applies the naming rules" {
@@ -59,7 +63,7 @@ EOF
     "01 Rework (Unabridged).m4b" "01 Flying Saucer Tour, Vol I.m4b" \
     "A Tale of Two Cities [Tantor] [B002V08IYW].m4b" "01 Upper.M4B" 'Q? A: "B" <C>|D\E.m4b'
   run --separate-stderr python3 "$SCRIPT" -n "$LIB"
-  [ "$status" -eq 0 ]
+  assert_success
   expected="$(
     cat << 'EOF'
 move  01 2001; A Space Odyssey.m4b -> 2001_ A Space Odyssey/2001_ A Space Odyssey.m4b
@@ -76,15 +80,15 @@ move  Q? A: "B" <C>|D\E.m4b -> Q_ A_ _B_ _C__D_E/Q_ A_ _B_ _C__D_E.m4b
 dry run: would move 11, skip 0, fail 0
 EOF
   )"
-  [ "$output" = "$expected" ]
+  assert_output "$expected"
 }
 
 @test "x-organize-audiobooks: skips a name with no title left" {
   book "01 .m4b"
   run --separate-stderr python3 "$SCRIPT" -n "$LIB"
-  [ "$status" -eq 0 ]
-  [ "${lines[0]}" = "skip  01 .m4b: no title left in the name" ]
-  [ "${lines[1]}" = "dry run: would move 0, skip 1, fail 0" ]
+  assert_success
+  assert_line --index 0 "skip  01 .m4b: no title left in the name"
+  assert_line --index 1 "dry run: would move 0, skip 1, fail 0"
 }
 
 @test "x-organize-audiobooks: ignores hidden files, other types, symlinks and subfolders" {
@@ -93,26 +97,28 @@ EOF
   mkdir "$LIB/Sub"
   book "Sub/Inside.m4b"
   run --separate-stderr python3 "$SCRIPT" -n "$LIB"
-  [ "$status" -eq 0 ]
+  assert_success
   [ "${#lines[@]}" -eq 2 ]
-  [ "${lines[0]}" = "move  01 Live.m4b -> Live/Live.m4b" ]
+  assert_line --index 0 "move  01 Live.m4b -> Live/Live.m4b"
 }
 
 @test "x-organize-audiobooks: DIR defaults to the current folder" {
   book "01 Live.m4b"
   cd "$LIB"
   run --separate-stderr python3 "$SCRIPT" -n
-  [ "$status" -eq 0 ]
-  [ "${lines[0]}" = "move  01 Live.m4b -> Live/Live.m4b" ]
+  assert_success
+  assert_line --index 0 "move  01 Live.m4b -> Live/Live.m4b"
 }
 
 @test "x-organize-audiobooks: moves each book into its folder" {
   book "01 Live.m4b" "1632, Part 1.m4b"
   run --separate-stderr python3 "$SCRIPT" "$LIB"
-  [ "$status" -eq 0 ]
-  [ -f "$LIB/Live/Live.m4b" ] && [ ! -e "$LIB/01 Live.m4b" ]
-  [ -f "$LIB/1632/1632, Part 1.m4b" ] && [ ! -e "$LIB/1632, Part 1.m4b" ]
-  [ "${lines[2]}" = "moved 2, skipped 0, failed 0" ]
+  assert_success
+  assert_file_exists "$LIB/Live/Live.m4b"
+  assert_not_exists "$LIB/01 Live.m4b"
+  assert_file_exists "$LIB/1632/1632, Part 1.m4b"
+  assert_not_exists "$LIB/1632, Part 1.m4b"
+  assert_line --index 2 "moved 2, skipped 0, failed 0"
 }
 
 @test "x-organize-audiobooks: moves the file itself, never a copy" {
@@ -121,49 +127,49 @@ EOF
   printf 'audio' > "$LIB/01 Live.m4b"
   before="$(python3 -c "$inode" "$LIB/01 Live.m4b")"
   run --separate-stderr python3 "$SCRIPT" "$LIB"
-  [ "$status" -eq 0 ]
-  [ "$(python3 -c "$inode" "$LIB/Live/Live.m4b")" = "$before" ]
-  [ "$(cat "$LIB/Live/Live.m4b")" = "audio" ]
+  assert_success
+  assert_equal "$(python3 -c "$inode" "$LIB/Live/Live.m4b")" "$before"
+  assert_equal "$(cat "$LIB/Live/Live.m4b")" "audio"
 }
 
 @test "x-organize-audiobooks: skips a book whose folder name would be empty or hidden" {
   book "01 , Part 2.m4b" "01 ...And Ladies of the Club.m4b" "01 ...m4b"
   run --separate-stderr python3 "$SCRIPT" "$LIB"
-  [ "$status" -eq 0 ]
-  [ "${lines[0]}" = "skip  01 , Part 2.m4b: folder name would be empty or hidden" ]
-  [ "${lines[1]}" = "skip  01 ...And Ladies of the Club.m4b: folder name would be empty or hidden" ]
-  [ "${lines[2]}" = "skip  01 ...m4b: folder name would be empty or hidden" ]
-  [ "${lines[3]}" = "moved 0, skipped 3, failed 0" ]
-  [ "$(ls -A "$TMPDIR_TEST")" = "lib" ]
+  assert_success
+  assert_line --index 0 "skip  01 , Part 2.m4b: folder name would be empty or hidden"
+  assert_line --index 1 "skip  01 ...And Ladies of the Club.m4b: folder name would be empty or hidden"
+  assert_line --index 2 "skip  01 ...m4b: folder name would be empty or hidden"
+  assert_line --index 3 "moved 0, skipped 3, failed 0"
+  assert_equal "$(ls -A "$TMPDIR_TEST")" "lib"
 }
 
 @test "x-organize-audiobooks: dry run changes nothing and prints what the real run does" {
   book "01 Cat's Cradle.m4b" "Cat's Cradle.m4b" "01 Live.m4b"
   before="$(ls -AR "$LIB")"
   run --separate-stderr python3 "$SCRIPT" -n "$LIB"
-  [ "$status" -eq 0 ]
+  assert_success
   dry=("${lines[@]}")
-  [ "$(ls -AR "$LIB")" = "$before" ]
-  [ "${dry[3]}" = "dry run: would move 2, skip 1, fail 0" ]
+  assert_equal "$(ls -AR "$LIB")" "$before"
+  assert_equal "${dry[3]}" "dry run: would move 2, skip 1, fail 0"
   run --separate-stderr python3 "$SCRIPT" "$LIB"
-  [ "$status" -eq 0 ]
-  [ "${lines[3]}" = "moved 2, skipped 1, failed 0" ]
-  [ "${dry[*]:0:3}" = "${lines[*]:0:3}" ]
+  assert_success
+  assert_line --index 3 "moved 2, skipped 1, failed 0"
+  assert_equal "${dry[*]:0:3}" "${lines[*]:0:3}"
 }
 
 @test "x-organize-audiobooks: leaves the second copy of a duplicate in place" {
   book "01 Cat's Cradle.m4b" "Cat's Cradle.m4b"
   run --separate-stderr python3 "$SCRIPT" "$LIB"
-  [ "$status" -eq 0 ]
-  [ "${lines[0]}" = "move  01 Cat's Cradle.m4b -> Cat's Cradle/Cat's Cradle.m4b" ]
-  [ "${lines[1]}" = "skip  Cat's Cradle.m4b: Cat's Cradle/Cat's Cradle.m4b already exists" ]
-  [ -f "$LIB/Cat's Cradle.m4b" ]
+  assert_success
+  assert_line --index 0 "move  01 Cat's Cradle.m4b -> Cat's Cradle/Cat's Cradle.m4b"
+  assert_line --index 1 "skip  Cat's Cradle.m4b: Cat's Cradle/Cat's Cradle.m4b already exists"
+  assert_file_exists "$LIB/Cat's Cradle.m4b"
 }
 
 @test "x-organize-audiobooks: treats decomposed and composed ä as the same name" {
   book "01 $(printf 'Ja\314\210niksen vuosi').m4b" "$(printf 'J\303\244niksen vuosi').m4b"
   run --separate-stderr python3 "$SCRIPT" -n "$LIB"
-  [ "$status" -eq 0 ]
+  assert_success
   [[ "${lines[0]}" == "move  01 "* ]]
   [[ "${lines[1]}" == "skip  "*"already exists" ]]
 }
@@ -172,15 +178,16 @@ EOF
   mkdir "$LIB/1632"
   book "1632/1632, Part 1.m4b" "1632, Part 2.m4b"
   run --separate-stderr python3 "$SCRIPT" "$LIB"
-  [ "$status" -eq 0 ]
-  [ -f "$LIB/1632/1632, Part 1.m4b" ] && [ -f "$LIB/1632/1632, Part 2.m4b" ]
+  assert_success
+  assert_file_exists "$LIB/1632/1632, Part 1.m4b"
+  assert_file_exists "$LIB/1632/1632, Part 2.m4b"
 }
 
 @test "x-organize-audiobooks: skips a book whose folder name is taken by a file" {
   book "Live" "01 Live.m4b"
   run --separate-stderr python3 "$SCRIPT" "$LIB"
-  [ "$status" -eq 0 ]
-  [ "${lines[0]}" = "skip  01 Live.m4b: Live exists and is not a folder" ]
+  assert_success
+  assert_line --index 0 "skip  01 Live.m4b: Live exists and is not a folder"
 }
 
 @test "x-organize-audiobooks: reports a failed move on stderr and exits 1" {
@@ -189,20 +196,20 @@ EOF
   chmod 555 "$LIB/Live"
   book "01 Live.m4b"
   run --separate-stderr python3 "$SCRIPT" "$LIB"
-  [ "$status" -eq 1 ]
+  assert_failure 1
   [[ "$stderr" == "fail  01 Live.m4b -> Live/Live.m4b: [Errno "* ]]
-  [ -f "$LIB/01 Live.m4b" ]
-  [ "${lines[0]}" = "moved 0, skipped 0, failed 1" ]
+  assert_file_exists "$LIB/01 Live.m4b"
+  assert_line --index 0 "moved 0, skipped 0, failed 1"
 }
 
 @test "x-organize-audiobooks: a second run only reports the copies left behind" {
   book "01 Cat's Cradle.m4b" "Cat's Cradle.m4b" "01 Live.m4b"
   run --separate-stderr python3 "$SCRIPT" "$LIB"
   run --separate-stderr python3 "$SCRIPT" "$LIB"
-  [ "$status" -eq 0 ]
+  assert_success
   [ "${#lines[@]}" -eq 2 ]
-  [ "${lines[0]}" = "skip  Cat's Cradle.m4b: Cat's Cradle/Cat's Cradle.m4b already exists" ]
-  [ "${lines[1]}" = "moved 0, skipped 1, failed 0" ]
+  assert_line --index 0 "skip  Cat's Cradle.m4b: Cat's Cradle/Cat's Cradle.m4b already exists"
+  assert_line --index 1 "moved 0, skipped 1, failed 0"
 }
 
 @test "x-organize-audiobooks: completes a title cut short without a space before [...]" {
@@ -212,8 +219,8 @@ EOF
   folder="Scrum_ A Step-by-Step Guide to Managing Product Development_ Lean Six, Book 7"
   book "$src"
   run --separate-stderr env STUB_TITLE="$title" python3 "$SCRIPT" -n "$LIB"
-  [ "$status" -eq 0 ]
-  [ "${lines[0]}" = "move  $src -> $folder/$folder [B07Q76B9SB].m4b" ]
+  assert_success
+  assert_line --index 0 "move  $src -> $folder/$folder [B07Q76B9SB].m4b"
 }
 
 @test "x-organize-audiobooks: completes a title cut short with a space before [...]" {
@@ -223,16 +230,16 @@ EOF
   folder="The Conception of Terror_ Tales Inspired by M. R. James - Volume 1_ An Audible Original Drama"
   book "$src"
   run --separate-stderr env STUB_TITLE="$title" python3 "$SCRIPT" -n "$LIB"
-  [ "$status" -eq 0 ]
-  [ "${lines[0]}" = "move  $src -> $folder/$folder [B07MR6RY3T].m4b" ]
+  assert_success
+  assert_line --index 0 "move  $src -> $folder/$folder [B07MR6RY3T].m4b"
 }
 
 @test "x-organize-audiobooks: reads stored titles only for truncated names" {
   stub_ffprobe
   book "01 Live.m4b" "For We Are Many [B01N17THEO].m4b"
   run --separate-stderr python3 "$SCRIPT" -n "$LIB"
-  [ "$status" -eq 0 ]
-  [ ! -e "$TMPDIR_TEST/ffprobe.calls" ]
+  assert_success
+  assert_not_exists "$TMPDIR_TEST/ffprobe.calls"
 }
 
 @test "x-organize-audiobooks: skips a truncated title when ffprobe is missing" {
@@ -242,24 +249,24 @@ EOF
   mkdir "$TMPDIR_TEST/empty"
   book "Cut[...] [B0TEST0001].m4b"
   run --separate-stderr env PATH="$TMPDIR_TEST/empty" "$py" "$SCRIPT" -n "$LIB"
-  [ "$status" -eq 0 ]
-  [ "${lines[0]}" = "skip  Cut[...] [B0TEST0001].m4b: no stored title (ffprobe not found)" ]
+  assert_success
+  assert_line --index 0 "skip  Cut[...] [B0TEST0001].m4b: no stored title (ffprobe not found)"
 }
 
 @test "x-organize-audiobooks: skips a truncated title when the stored title is empty" {
   stub_ffprobe
   book "Cut[...] [B0TEST0001].m4b"
   run --separate-stderr env STUB_TITLE="" python3 "$SCRIPT" -n "$LIB"
-  [ "$status" -eq 0 ]
-  [ "${lines[0]}" = "skip  Cut[...] [B0TEST0001].m4b: no stored title (empty)" ]
+  assert_success
+  assert_line --index 0 "skip  Cut[...] [B0TEST0001].m4b: no stored title (empty)"
 }
 
 @test "x-organize-audiobooks: skips a truncated title when ffprobe fails" {
   stub_ffprobe
   book "Cut[...] [B0TEST0001].m4b"
   run --separate-stderr env STUB_TITLE="ignored" STUB_STATUS=1 python3 "$SCRIPT" -n "$LIB"
-  [ "$status" -eq 0 ]
-  [ "${lines[0]}" = "skip  Cut[...] [B0TEST0001].m4b: no stored title (ffprobe exited 1)" ]
+  assert_success
+  assert_line --index 0 "skip  Cut[...] [B0TEST0001].m4b: no stored title (ffprobe exited 1)"
 }
 
 @test "x-organize-audiobooks: skips a name over the length limit" {
@@ -267,9 +274,9 @@ EOF
   title="$(printf 'A%.0s' {1..300})"
   book "Cut[...] [B0TEST0001].m4b"
   run --separate-stderr env STUB_TITLE="$title" python3 "$SCRIPT" "$LIB"
-  [ "$status" -eq 0 ]
+  assert_success
   [[ "${lines[0]}" == "skip  Cut[...] [B0TEST0001].m4b: "*"too long"* ]]
-  [ -f "$LIB/Cut[...] [B0TEST0001].m4b" ]
+  assert_file_exists "$LIB/Cut[...] [B0TEST0001].m4b"
 }
 
 @test "x-organize-audiobooks: counts the length limit in bytes, not characters" {
@@ -278,7 +285,7 @@ EOF
   title="$(printf '\303\244%.0s' {1..130})"
   book "Cut[...] [B0TEST0001].m4b"
   run --separate-stderr env STUB_TITLE="$title" python3 "$SCRIPT" "$LIB"
-  [ "$status" -eq 0 ]
+  assert_success
   [[ "${lines[0]}" == "skip  Cut[...] [B0TEST0001].m4b: "*"too long"* ]]
-  [ -f "$LIB/Cut[...] [B0TEST0001].m4b" ]
+  assert_file_exists "$LIB/Cut[...] [B0TEST0001].m4b"
 }

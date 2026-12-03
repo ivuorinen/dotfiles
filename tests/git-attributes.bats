@@ -1,5 +1,7 @@
 #!/usr/bin/env bats
 
+# bats file_tags=bin
+
 bats_require_minimum_version 1.5.0
 
 # git-attributes reports tracked files that only match a catch-all
@@ -12,6 +14,8 @@ bats_require_minimum_version 1.5.0
 
 setup()
 {
+  load 'test_helper/common'
+  common_setup
   # See tests/claude-hooks-misc.bats: keeps fixture commits off the
   # 1Password-backed signing key, which costs 60s and fails when locked,
   # and keeps detached auto-maintenance from racing teardown's rm -rf.
@@ -19,7 +23,8 @@ setup()
     GIT_CONFIG_KEY_1=maintenance.auto GIT_CONFIG_VALUE_1=false
 
   GA="$BATS_TEST_DIRNAME/../local/bin/git-attributes"
-  TMP="$(mktemp -d)"
+  TMP="$BATS_TEST_TMPDIR/tmp"
+  mkdir -p "$TMP"
   REPO="$TMP/repo"
   mkdir -p "$REPO"
   export GIT_CONFIG_GLOBAL=/dev/null
@@ -33,14 +38,8 @@ setup()
 *.py text eol=lf
 EOF
   git -C "$REPO" add -A
-  git -C "$REPO" -c user.email=t@example.com -c user.name=Test \
-    commit --quiet -m "initial"
+  git -C "$REPO" commit --quiet -m "initial"
   cd "$REPO" || return 1
-}
-
-teardown()
-{
-  rm -rf "$TMP"
 }
 
 ga()
@@ -50,28 +49,28 @@ ga()
 
 @test "git-attributes: --help prints usage and exits 0" {
   ga --help
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"--write"* ]]
-  [[ "$output" == *"--no-suggest"* ]]
+  assert_success
+  assert_output --partial -- "--write"
+  assert_output --partial -- "--no-suggest"
 }
 
 @test "git-attributes: an unknown option is rejected" {
   ga --frobnicate
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"Unknown option: --frobnicate"* ]]
+  assert_failure 1
+  assert_output --partial "Unknown option: --frobnicate"
 }
 
 @test "git-attributes: --format-width requires a number" {
   ga --format-width wide
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"requires a numeric argument"* ]]
+  assert_failure 1
+  assert_output --partial "requires a numeric argument"
 }
 
 @test "git-attributes: refuses to run outside a repository" {
   cd "$TMP" || return 1
   ga
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"Not inside a git repository"* ]]
+  assert_failure 1
+  assert_output --partial "Not inside a git repository"
 }
 
 @test "git-attributes: refuses to run outside the repository root" {
@@ -80,9 +79,9 @@ ga()
   mkdir -p "$REPO/src"
   cd "$REPO/src" || return 1
   ga
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"Not in git repository root"* ]]
-  [[ "$output" == *"$REPO"* ]]
+  assert_failure 1
+  assert_output --partial "Not in git repository root"
+  assert_output --partial "$REPO"
 }
 
 @test "git-attributes: runs in a root reached through a symlink" {
@@ -93,70 +92,70 @@ ga()
   ln -s "$REPO" "$TMP/link"
   cd "$TMP/link" || return 1
   ga
-  [ "$status" -eq 0 ]
-  [[ "$output" != *"Not in git repository root"* ]]
+  assert_success
+  refute_output --partial "Not in git repository root"
 }
 
 @test "git-attributes: refuses to run without a .gitattributes" {
   rm "$REPO/.gitattributes"
   ga
-  [ "$status" -eq 1 ]
-  [[ "$output" == *".gitattributes file not found"* ]]
+  assert_failure 1
+  assert_output --partial ".gitattributes file not found"
 }
 
 @test "git-attributes: reports files that only match the catch-all rule" {
   ga
-  [[ "$output" == *"Missing .gitattributes rules detected"* ]]
+  assert_output --partial "Missing .gitattributes rules detected"
 }
 
 @test "git-attributes: says nothing is missing when every file is covered" {
   printf '* text\n' > "$REPO/.gitattributes"
   git -C "$REPO" add .gitattributes
   ga
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"All files have a corresponding rule"* ]]
+  assert_success
+  assert_output --partial "All files have a corresponding rule"
 }
 
 @test "git-attributes: a file with its own rule is not reported" {
   # main.py matches "*.py text eol=lf", so it is covered.
   ga --no-suggest
-  [[ "$output" != *"main.py"* ]]
+  refute_output --partial "main.py"
 }
 
 @test "git-attributes: --no-suggest lists the files instead of rules" {
   ga --no-suggest
-  [[ "$output" == *"rule missing for the following files"* ]]
-  [[ "$output" == *"notes.md"* ]]
+  assert_output --partial "rule missing for the following files"
+  assert_output --partial "notes.md"
 }
 
 @test "git-attributes: suggests a rule for the extension it found" {
   ga
-  [[ "$output" == *"*.md"* ]]
+  assert_output --partial "*.md"
 }
 
 @test "git-attributes: suggests a rule for an extensionless shell script" {
   # deploy has no extension; only its shebang says what it is.
   ga
-  [[ "$output" == *"deploy"* ]]
+  assert_output --partial "deploy"
 }
 
 @test "git-attributes: exits 0 by default even with findings" {
   # Reporting is the default; failing the shell is opt-in, so this stays
   # usable interactively without `|| true`.
   ga
-  [ "$status" -eq 0 ]
+  assert_success
 }
 
 @test "git-attributes: --exit fails the shell when something is missing" {
   ga --exit
-  [ "$status" -ne 0 ]
+  assert_failure
 }
 
 @test "git-attributes: --exit still succeeds when nothing is missing" {
   printf '* text\n' > "$REPO/.gitattributes"
   git -C "$REPO" add .gitattributes
   ga --exit
-  [ "$status" -eq 0 ]
+  assert_success
 }
 
 @test "git-attributes: --write appends the suggestions to .gitattributes" {
@@ -182,7 +181,7 @@ ga()
   # quiet msg_debug returns non-zero, and under `set -e` that ended the run
   # there, so the file was only ever written when --verbose was also passed.
   ga --write
-  [ "$status" -eq 0 ]
+  assert_success
   grep -q '\*\.md' "$REPO/.gitattributes"
 }
 
@@ -195,18 +194,18 @@ ga()
 @test "git-attributes: without --write the file is left alone" {
   before=$(cat "$REPO/.gitattributes")
   ga
-  [ "$(cat "$REPO/.gitattributes")" = "$before" ]
+  assert_equal "$(cat "$REPO/.gitattributes")" "$before"
 }
 
 @test "git-attributes: --verbose explains what it is doing" {
   ga --verbose
   [ "${#output}" -gt 0 ]
-  [[ "$output" == *"Checking for pattern"* ]]
+  assert_output --partial "Checking for pattern"
 }
 
 @test "git-attributes: --pattern changes what counts as missing" {
   # With a pattern no check-attr line can contain, nothing is ever reported.
   ga --pattern "no-such-attribute: value"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"All files have a corresponding rule"* ]]
+  assert_success
+  assert_output --partial "All files have a corresponding rule"
 }

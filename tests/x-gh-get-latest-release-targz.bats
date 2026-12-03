@@ -1,5 +1,7 @@
 #!/usr/bin/env bats
 
+# bats file_tags=bin
+
 bats_require_minimum_version 1.5.0
 
 # x-gh-get-latest-release-targz reads the GitHub releases API and optionally
@@ -9,8 +11,10 @@ bats_require_minimum_version 1.5.0
 
 setup()
 {
+  load 'test_helper/common'
+  common_setup
   GETREL="$BATS_TEST_DIRNAME/../local/bin/x-gh-get-latest-release-targz"
-  TMP="$(mktemp -d)"
+  TMP="$BATS_TEST_TMPDIR/tmp"
   mkdir -p "$TMP/bin"
   CALLS="$TMP/calls"
   : > "$CALLS"
@@ -42,11 +46,6 @@ STUB
   chmod +x "$TMP/bin/curl" "$TMP/bin/tar"
 }
 
-teardown()
-{
-  rm -rf "$TMP"
-}
-
 getrel()
 {
   run env PATH="$TMP/bin" "$GETREL" "$@"
@@ -54,13 +53,13 @@ getrel()
 
 @test "getrel: prints the tarball url for a repo" {
   getrel owner/repo
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"tarball/v1.2.3"* ]]
+  assert_success
+  assert_output --partial "tarball/v1.2.3"
 }
 
 @test "getrel: picks tarball_url, not zipball_url" {
   getrel owner/repo
-  [[ "$output" != *"zipball"* ]]
+  refute_output --partial "zipball"
 }
 
 @test "getrel: queries the releases/latest endpoint for that repo" {
@@ -75,7 +74,7 @@ getrel()
 
 @test "getrel: --get downloads and extracts" {
   getrel owner/repo --get
-  [ "$status" -eq 0 ]
+  assert_success
   grep -q '^tar ' "$CALLS"
 }
 
@@ -87,7 +86,7 @@ getrel()
 
 @test "getrel: --get accepts the flag in either position" {
   getrel --get owner/repo
-  [ "$status" -eq 0 ]
+  assert_success
   grep -q '^tar ' "$CALLS"
 }
 
@@ -101,19 +100,19 @@ printf '{}\n'
 STUB
   chmod +x "$TMP/bin/curl"
   getrel owner/repo
-  [ "$status" -eq 1 ]
+  assert_failure 1
   run env PATH="$TMP/bin" bash -c "'$GETREL' owner/repo 2>&1 >/dev/null"
-  [[ "$output" == *"Failed to fetch"* ]]
+  assert_output --partial "Failed to fetch"
 }
 
 @test "getrel: no argument prints usage and exits 1" {
   getrel
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"Usage:"* ]]
+  assert_failure 1
+  assert_output --partial "Usage:"
 }
 
 @test "getrel: too many arguments prints usage and exits 1" {
   getrel a b c
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"Usage:"* ]]
+  assert_failure 1
+  assert_output --partial "Usage:"
 }

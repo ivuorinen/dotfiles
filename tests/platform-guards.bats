@@ -5,11 +5,15 @@
 # path and is asserted without ever reaching the deletion. uname is stubbed to
 # drive both branches from either host.
 
+# bats file_tags=bin
+
 setup()
 {
+  load 'test_helper/common'
+  common_setup
   EMPTY_TRASH="$BATS_TEST_DIRNAME/../local/bin/x-empty-trash"
   AFK="$BATS_TEST_DIRNAME/../local/bin/afk"
-  TMP="$(mktemp -d)"
+  TMP="$BATS_TEST_TMPDIR/tmp"
   mkdir -p "$TMP/bin"
   CALLS="$TMP/calls"
   : > "$CALLS"
@@ -28,11 +32,6 @@ STUB
   STUB_PATH="$TMP/bin"
 }
 
-teardown()
-{
-  rm -rf "$TMP"
-}
-
 stub_uname()
 {
   cat > "$TMP/bin/uname" << STUB
@@ -45,26 +44,26 @@ STUB
 @test "x-empty-trash: refuses to run off macOS" {
   stub_uname Linux
   run env PATH="$TMP/bin:$PATH" "$EMPTY_TRASH"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"macOS-only"* ]]
+  assert_failure 1
+  assert_output --partial "macOS-only"
 }
 
 @test "x-empty-trash: deletes nothing off macOS" {
   stub_uname Linux
   run env PATH="$TMP/bin:$PATH" "$EMPTY_TRASH"
-  [ ! -s "$CALLS" ]
+  assert_file_empty "$CALLS"
 }
 
 @test "x-empty-trash: the refusal goes to stderr" {
   stub_uname Linux
   run env PATH="$TMP/bin:$PATH" bash -c "'$EMPTY_TRASH' 2>&1 >/dev/null"
-  [[ "$output" == *"macOS-only"* ]]
+  assert_output --partial "macOS-only"
 }
 
 @test "x-empty-trash: targets the trash paths on macOS" {
   stub_uname Darwin
   run env PATH="$TMP/bin:$PATH" HOME="$TMP/home" "$EMPTY_TRASH"
-  [ "$status" -eq 0 ]
+  assert_success
   grep -q '.Trash' "$CALLS"
   grep -q '.Trashes' "$CALLS"
 }
@@ -77,7 +76,7 @@ printf 'osascript %s\n' "\$*" >> "$CALLS"
 STUB
   chmod +x "$TMP/bin/osascript"
   run env PATH="$TMP/bin:$PATH" "$AFK"
-  [ "$status" -eq 0 ]
+  assert_success
   grep -q 'osascript' "$CALLS"
 }
 
@@ -89,7 +88,7 @@ printf 'loginctl %s\n' "\$*" >> "$CALLS"
 STUB
   chmod +x "$TMP/bin/loginctl"
   run env PATH="$STUB_PATH" "$AFK"
-  [ "$status" -eq 0 ]
+  assert_success
   grep -q 'loginctl lock-session' "$CALLS"
 }
 
@@ -101,6 +100,6 @@ printf 'xdg-screensaver %s\n' "\$*" >> "$CALLS"
 STUB
   chmod +x "$TMP/bin/xdg-screensaver"
   run env PATH="$STUB_PATH" "$AFK"
-  [ "$status" -eq 0 ]
+  assert_success
   grep -q 'xdg-screensaver lock' "$CALLS"
 }

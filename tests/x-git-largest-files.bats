@@ -5,8 +5,12 @@
 # pointing the script at this one, so the numbers are known and the result
 # does not drift as this repo grows.
 
+# bats file_tags=bin
+
 setup()
 {
+  load 'test_helper/common'
+  common_setup
   # See tests/claude-hooks-misc.bats: keeps fixture commits off the
   # 1Password-backed signing key, which costs 60s and fails when locked,
   # and keeps detached auto-maintenance from racing teardown's rm -rf.
@@ -17,7 +21,8 @@ setup()
   unset GIT_INDEX_FILE GIT_DIR GIT_WORK_TREE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR GIT_PREFIX
 
   GLF="$BATS_TEST_DIRNAME/../local/bin/x-git-largest-files.py"
-  TMP="$(mktemp -d)"
+  TMP="$BATS_TEST_TMPDIR/tmp"
+  mkdir -p "$TMP"
   REPO="$TMP/repo"
   mkdir -p "$REPO"
   # No global or system git config: no hooks, no templates, no user identity
@@ -29,13 +34,7 @@ setup()
   head -c 200000 /dev/urandom > "$REPO/big.bin"
   printf 'small\n' > "$REPO/small.txt"
   git -C "$REPO" add big.bin small.txt
-  git -C "$REPO" -c user.email=t@example.com -c user.name=Test \
-    commit --quiet -m "add files"
-}
-
-teardown()
-{
-  rm -rf "$TMP"
+  git -C "$REPO" commit --quiet -m "add files"
 }
 
 pack_it()
@@ -50,32 +49,32 @@ glf()
 
 @test "glf: --help documents the options" {
   glf --help
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"--files-exceeding"* ]]
-  [[ "$output" == *"--match-count"* ]]
+  assert_success
+  assert_output --partial -- "--files-exceeding"
+  assert_output --partial -- "--match-count"
 }
 
 @test "glf: tells you to run git gc when there is no packfile" {
   # verify-pack has nothing to read in a repo of loose objects. Without the
   # guard the glob returns empty and git is handed no arguments.
   glf
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"No packfiles found"* ]]
-  [[ "$output" == *"git gc"* ]]
+  assert_failure 1
+  assert_output --partial "No packfiles found"
+  assert_output --partial "git gc"
 }
 
 @test "glf: finds the large file once the repo is packed" {
   pack_it
   glf
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"big.bin"* ]]
+  assert_success
+  assert_output --partial "big.bin"
 }
 
 @test "glf: prints the column header and the size unit" {
   pack_it
   glf
-  [[ "$output" == *"All sizes in kB"* ]]
-  [[ "$output" == *"path"* ]]
+  assert_output --partial "All sizes in kB"
+  assert_output --partial "path"
 }
 
 @test "glf: --match-count limits how many objects are listed" {
@@ -88,20 +87,20 @@ glf()
 @test "glf: --files-exceeding keeps the files above the cutoff" {
   pack_it
   glf --files-exceeding 1
-  [[ "$output" == *"big.bin"* ]]
-  [[ "$output" != *"small.txt"* ]]
+  assert_output --partial "big.bin"
+  refute_output --partial "small.txt"
 }
 
 @test "glf: --files-exceeding says so when nothing is that large" {
   pack_it
   glf --files-exceeding 999999
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"No files found which match those criteria"* ]]
+  assert_success
+  assert_output --partial "No files found which match those criteria"
 }
 
 @test "glf: -p sorts by on-disk size instead of pack size" {
   pack_it
   glf -p
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"big.bin"* ]]
+  assert_success
+  assert_output --partial "big.bin"
 }

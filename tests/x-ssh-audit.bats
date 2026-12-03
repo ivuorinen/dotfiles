@@ -1,5 +1,7 @@
 #!/usr/bin/env bats
 
+# bats file_tags=bin
+
 bats_require_minimum_version 1.5.0
 
 # x-ssh-audit connects to a list of hosts, reads their sshd configuration and
@@ -12,8 +14,10 @@ bats_require_minimum_version 1.5.0
 
 setup()
 {
+  load 'test_helper/common'
+  common_setup
   SA="$BATS_TEST_DIRNAME/../local/bin/x-ssh-audit"
-  TMP="$(mktemp -d)"
+  TMP="$BATS_TEST_TMPDIR/tmp"
   mkdir -p "$TMP/bin" "$TMP/work"
   CALLS="$TMP/calls"
   : > "$CALLS"
@@ -53,11 +57,6 @@ STUB
   cd "$TMP/work" || return 1
 }
 
-teardown()
-{
-  rm -rf "$TMP"
-}
-
 sa()
 {
   run env PATH="$TMP/bin" HOME="$TMP/home" "$SA" "$@" < /dev/null
@@ -71,79 +70,79 @@ audit_dir()
 
 @test "ssh-audit: no argument prints usage and exits 1" {
   sa
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"Usage:"* ]]
-  [[ "$output" == *"hostname:username"* ]]
+  assert_failure 1
+  assert_output --partial "Usage:"
+  assert_output --partial "hostname:username"
 }
 
 @test "ssh-audit: the usage explains the optional ssh key field" {
   sa
-  [[ "$output" == *"ssh_key"* ]]
+  assert_output --partial "ssh_key"
 }
 
 @test "ssh-audit: a missing host list is an error" {
   sa "$TMP/no-such-file"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"Input file not found"* ]]
+  assert_failure 1
+  assert_output --partial "Input file not found"
 }
 
 @test "ssh-audit: a host list with no usable entries is an error" {
   printf '# only a comment\n\n' > "$TMP/hosts"
   sa "$TMP/hosts"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"No valid hosts found"* ]]
+  assert_failure 1
+  assert_output --partial "No valid hosts found"
 }
 
 @test "ssh-audit: loads the hosts it was given" {
   printf 'host-one:alice\nhost-two:bob\n' > "$TMP/hosts"
   sa "$TMP/hosts" no
-  [[ "$output" == *"Loaded 2 hosts"* ]]
+  assert_output --partial "Loaded 2 hosts"
 }
 
 @test "ssh-audit: comments and blank lines are skipped" {
   printf '# a comment\n\nhost-one:alice\n' > "$TMP/hosts"
   sa "$TMP/hosts" no
-  [[ "$output" == *"Loaded 1 hosts"* ]]
+  assert_output --partial "Loaded 1 hosts"
 }
 
 @test "ssh-audit: a hostname with illegal characters is rejected" {
   printf 'bad!host:alice\ngood-host:bob\n' > "$TMP/hosts"
   sa "$TMP/hosts" no
-  [[ "$output" == *"Invalid hostname format: bad!host"* ]]
-  [[ "$output" == *"Loaded 1 hosts"* ]]
+  assert_output --partial "Invalid hostname format: bad!host"
+  assert_output --partial "Loaded 1 hosts"
 }
 
 @test "ssh-audit: a username that starts with a digit is rejected" {
   printf 'good-host:1alice\nother-host:bob\n' > "$TMP/hosts"
   sa "$TMP/hosts" no
-  [[ "$output" == *"Invalid username format: 1alice"* ]]
+  assert_output --partial "Invalid username format: 1alice"
 }
 
 @test "ssh-audit: one bad entry does not discard the good ones" {
   printf 'bad!host:alice\ngood-host:bob\n' > "$TMP/hosts"
   sa "$TMP/hosts" no
-  [[ "$output" == *"Skipping invalid entry"* ]]
-  [[ "$output" == *"Added host: good-host"* ]]
+  assert_output --partial "Skipping invalid entry"
+  assert_output --partial "Added host: good-host"
 }
 
 @test "ssh-audit: surrounding whitespace in an entry is trimmed" {
   printf '  spaced-host  :  alice  \n' > "$TMP/hosts"
   sa "$TMP/hosts" no
-  [[ "$output" == *"Added host: spaced-host with user: alice"* ]]
+  assert_output --partial "Added host: spaced-host with user: alice"
 }
 
 @test "ssh-audit: an ssh key given for a host is recorded" {
   printf 'host-one:alice:/keys/id_ed25519\n' > "$TMP/hosts"
   sa "$TMP/hosts" no
-  [[ "$output" == *"SSH key: /keys/id_ed25519"* ]]
+  assert_output --partial "SSH key: /keys/id_ed25519"
 }
 
 @test "ssh-audit: writes a report and a log" {
   printf 'host-one:alice\n' > "$TMP/hosts"
   sa "$TMP/hosts" no
   dir=$(audit_dir)
-  [ -s "$dir/report.csv" ]
-  [ -s "$dir/log.log" ]
+  assert_file_not_empty "$dir/report.csv"
+  assert_file_not_empty "$dir/log.log"
 }
 
 @test "ssh-audit: the report starts with a header row" {
@@ -171,7 +170,7 @@ audit_dir()
   printf 'host-one:alice\n' > "$TMP/hosts"
   run env PATH="$TMP/bin" HOME="$TMP/home" SSHD_ROOT=yes \
     "$SA" "$TMP/hosts" no < /dev/null
-  [[ "$output" == *"Root login is not disabled"* ]]
+  assert_output --partial "Root login is not disabled"
 }
 
 @test "ssh-audit: anything but 'no' for root login counts as a finding" {
@@ -180,13 +179,13 @@ audit_dir()
   printf 'host-one:alice\n' > "$TMP/hosts"
   run env PATH="$TMP/bin" HOME="$TMP/home" SSHD_ROOT=prohibit-password \
     "$SA" "$TMP/hosts" no < /dev/null
-  [[ "$output" == *"Root login is not disabled"* ]]
+  assert_output --partial "Root login is not disabled"
 }
 
 @test "ssh-audit: prints a summary" {
   printf 'host-one:alice\n' > "$TMP/hosts"
   sa "$TMP/hosts" no
-  [[ "$output" == *"SSH Security Audit Summary"* ]]
+  assert_output --partial "SSH Security Audit Summary"
 }
 
 @test "ssh-audit: a host it cannot reach does not stop the run" {
@@ -194,8 +193,8 @@ audit_dir()
   printf 'host-one:alice\nhost-two:bob\n' > "$TMP/hosts"
   run env PATH="$TMP/bin" HOME="$TMP/home" SSH_DEAD=1 \
     "$SA" "$TMP/hosts" no < /dev/null
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"SSH Security Audit Summary"* ]]
+  assert_success
+  assert_output --partial "SSH Security Audit Summary"
   [ "$(wc -l < "$(audit_dir)/report.csv")" -eq 3 ]
 }
 
@@ -203,7 +202,7 @@ audit_dir()
   printf 'host-one:alice\n' > "$TMP/hosts"
   run env PATH="$TMP/bin" HOME="$TMP/home" SSH_DEAD=1 \
     "$SA" "$TMP/hosts" no < /dev/null
-  [[ "$output" == *"Cannot establish SSH connection"* ]]
+  assert_output --partial "Cannot establish SSH connection"
 }
 
 @test "ssh-audit: does not remediate unless it is asked to" {
@@ -218,7 +217,7 @@ audit_dir()
 @test "ssh-audit: the second argument skips the prompt" {
   printf 'host-one:alice\n' > "$TMP/hosts"
   sa "$TMP/hosts" no
-  [[ "$output" != *"Would you like to automatically remediate"* ]]
+  refute_output --partial "Would you like to automatically remediate"
 }
 
 @test "ssh-audit: connects as the user the host list names" {

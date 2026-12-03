@@ -4,10 +4,14 @@
 # must be silent no-ops rather than errors: a missing fd or zoxide has to exit
 # 0, or every new shell reports a failure.
 
+# bats file_tags=bin
+
 setup()
 {
+  load 'test_helper/common'
+  common_setup
   SEED="$BATS_TEST_DIRNAME/../local/bin/zoxide-seed"
-  TMP="$(mktemp -d)"
+  TMP="$BATS_TEST_TMPDIR/tmp"
   mkdir -p "$TMP/bin"
   ADDED="$TMP/added"
   : > "$ADDED"
@@ -25,14 +29,9 @@ STUB
   done
 }
 
-teardown()
-{
-  rm -rf "$TMP"
-}
-
 @test "zoxide-seed: feeds discovered directories to zoxide" {
   run env PATH="$TMP/bin" HOME="$TMP" "$SEED"
-  [ "$status" -eq 0 ]
+  assert_success
   grep -q 'seed-one' "$ADDED"
   grep -q 'seed-two' "$ADDED"
 }
@@ -46,14 +45,14 @@ teardown()
 @test "zoxide-seed: exits 0 and adds nothing when fd is missing" {
   rm "$TMP/bin/fd"
   run env PATH="$TMP/bin" HOME="$TMP" "$SEED"
-  [ "$status" -eq 0 ]
-  [ ! -s "$ADDED" ]
+  assert_success
+  assert_file_empty "$ADDED"
 }
 
 @test "zoxide-seed: exits 0 when zoxide is missing" {
   rm "$TMP/bin/zoxide"
   run env PATH="$TMP/bin" HOME="$TMP" "$SEED"
-  [ "$status" -eq 0 ]
+  assert_success
 }
 
 @test "zoxide-seed: adds nothing when fd finds nothing" {
@@ -63,8 +62,8 @@ exit 0
 STUB
   chmod +x "$TMP/bin/fd"
   run env PATH="$TMP/bin" HOME="$TMP" "$SEED"
-  [ "$status" -eq 0 ]
-  [ ! -s "$ADDED" ]
+  assert_success
+  assert_file_empty "$ADDED"
 }
 
 @test "zoxide-seed: survives fd failing" {
@@ -74,5 +73,5 @@ exit 2
 STUB
   chmod +x "$TMP/bin/fd"
   run env PATH="$TMP/bin" HOME="$TMP" "$SEED"
-  [ "$status" -eq 0 ]
+  assert_success
 }

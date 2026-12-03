@@ -1,5 +1,7 @@
 #!/usr/bin/env bats
 
+# bats file_tags=bin
+
 bats_require_minimum_version 1.5.0
 
 # x-list-open-prs asks GitHub for every open PR across the owner's public
@@ -12,8 +14,10 @@ bats_require_minimum_version 1.5.0
 
 setup()
 {
+  load 'test_helper/common'
+  common_setup
   LOP="$BATS_TEST_DIRNAME/../local/bin/x-list-open-prs"
-  TMP="$(mktemp -d)"
+  TMP="$BATS_TEST_TMPDIR/tmp"
   mkdir -p "$TMP/bin"
   FIX="$TMP/prs.json"
   for tool in sh bash env mktemp rm cat jq date; do
@@ -164,11 +168,6 @@ STUB
   chmod +x "$TMP/bin/gh"
 }
 
-teardown()
-{
-  rm -rf "$TMP"
-}
-
 lop()
 {
   # The script takes no options; every variation is driven by the stub's
@@ -179,36 +178,36 @@ lop()
 @test "list-open-prs: says so when jq is missing" {
   rm "$TMP/bin/jq"
   lop
-  [ "$status" -eq 0 ]
-  [[ "$output" == "Unable to query GitHub." ]]
+  assert_success
+  assert_output "Unable to query GitHub."
 }
 
 @test "list-open-prs: says so when the repo listing fails" {
   run env PATH="$TMP/bin" GH_REPOLIST_FAIL=1 "$LOP"
-  [ "$status" -eq 0 ]
-  [[ "$output" == "Unable to query GitHub." ]]
+  assert_success
+  assert_output "Unable to query GitHub."
 }
 
 @test "list-open-prs: falls back to the API path without a token" {
   # No gh, no GH_TOKEN and no GITHUB_TOKEN: there is nothing left to try.
   rm "$TMP/bin/gh"
   run env -u GH_TOKEN -u GITHUB_TOKEN PATH="$TMP/bin" "$LOP"
-  [ "$status" -eq 0 ]
-  [[ "$output" == "Unable to query GitHub." ]]
+  assert_success
+  assert_output "Unable to query GitHub."
 }
 
 @test "list-open-prs: says when there is nothing open" {
   run env PATH="$TMP/bin" GH_NO_PRS=1 "$LOP"
-  [ "$status" -eq 0 ]
-  [[ "$output" == "No open PRs." ]]
+  assert_success
+  assert_output "No open PRs."
 }
 
 @test "list-open-prs: splits the report into three sections" {
   lop
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"## Security updates"* ]]
-  [[ "$output" == *"## Human PRs"* ]]
-  [[ "$output" == *"## Robots"* ]]
+  assert_success
+  assert_output --partial "## Security updates"
+  assert_output --partial "## Human PRs"
+  assert_output --partial "## Robots"
 }
 
 @test "list-open-prs: a security PR is pulled out of the human section" {
@@ -221,7 +220,7 @@ lop()
 
 @test "list-open-prs: marks a PR with failing checks" {
   lop
-  [[ "$output" == *"alpha#2"* ]]
+  assert_output --partial "alpha#2"
   printf '%s\n' "$output" | grep -A1 'alpha#2' | grep -q 'FAILING'
 }
 
@@ -261,8 +260,8 @@ lop()
 
 @test "list-open-prs: groups robot PRs by the dependency they bump" {
   lop
-  [[ "$output" == *"### axios"* ]]
-  [[ "$output" == *"### lodash"* ]]
+  assert_output --partial "### axios"
+  assert_output --partial "### lodash"
 }
 
 @test "list-open-prs: two PRs for one dependency land in the same group" {
@@ -274,7 +273,7 @@ lop()
 
 @test "list-open-prs: a grouped update is not filed under one dependency" {
   lop
-  [[ "$output" == *"### Multiple dependencies"* ]]
+  assert_output --partial "### Multiple dependencies"
   printf '%s\n' "$output" | grep -A3 '### Multiple dependencies' | grep -q 'alpha#8'
 }
 
@@ -293,7 +292,7 @@ lop()
   lop
   hum=$(printf '%s\n' "$output" | sed -n '/## Human PRs/,/## Robots/p')
   first=$(printf '%s\n' "$hum" | grep -oE 'alpha#[0-9]+' | head -1)
-  [ "$first" = "alpha#2" ]
+  assert_equal "$first" "alpha#2"
 }
 
 @test "list-open-prs: every entry carries its url and author" {
@@ -305,6 +304,6 @@ lop()
 @test "list-open-prs: leaves no temp file behind" {
   mkdir -p "$TMP/tmpdir"
   run env PATH="$TMP/bin" TMPDIR="$TMP/tmpdir" "$LOP"
-  [ "$status" -eq 0 ]
+  assert_success
   [ -z "$(ls -A "$TMP/tmpdir")" ]
 }

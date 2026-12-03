@@ -1,22 +1,22 @@
 #!/usr/bin/env bats
 
+# bats file_tags=bin
+
 setup()
 {
-  TMPDIR_TEST="$(mktemp -d)"
+  load 'test_helper/common'
+  common_setup
+  TMPDIR_TEST="$BATS_TEST_TMPDIR/work"
+  mkdir -p "$TMPDIR_TEST"
   export TMPDIR_TEST
   # Point to non-existent config so neither parse block runs
   export X_ENV_GROUPING="$TMPDIR_TEST/nonexistent.yaml"
 }
 
-teardown()
-{
-  rm -rf "$TMPDIR_TEST"
-}
-
 @test "x-env-list: exits 0 and prints group headers without config file" {
   run bash local/bin/x-env-list
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"# "* ]]
+  assert_success
+  assert_output --partial "# "
 }
 
 @test "x-env-list: does not add bogus groups from YAML colon parsing" {
@@ -29,5 +29,5 @@ YAML
   X_ENV_GROUPING="$cfg" run bash local/bin/x-env-list
   # "custom_grouping" should NOT appear as a group header;
   # it would if the file were re-parsed as colon-separated pairs
-  [[ "$output" != *"# custom_grouping"* ]]
+  refute_output --partial "# custom_grouping"
 }

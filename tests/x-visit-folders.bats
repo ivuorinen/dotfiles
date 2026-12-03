@@ -1,5 +1,7 @@
 #!/usr/bin/env bats
 
+# bats file_tags=bin
+
 bats_require_minimum_version 1.5.0
 
 # x-visit-folders walks one level of a directory and feeds the results to
@@ -9,8 +11,10 @@ bats_require_minimum_version 1.5.0
 
 setup()
 {
+  load 'test_helper/common'
+  common_setup
   VISIT="$BATS_TEST_DIRNAME/../local/bin/x-visit-folders"
-  TMP="$(mktemp -d)"
+  TMP="$BATS_TEST_TMPDIR/tmp"
   mkdir -p "$TMP/bin" "$TMP/tree/alpha" "$TMP/tree/beta" "$TMP/tree/.hidden"
   mkdir -p "$TMP/tree/alpha/deeper"
   touch "$TMP/tree/afile.txt"
@@ -23,11 +27,6 @@ STUB
   chmod +x "$TMP/bin/zoxide"
 }
 
-teardown()
-{
-  rm -rf "$TMP"
-}
-
 visit()
 {
   run env PATH="$TMP/bin:$PATH" "$VISIT" "$@"
@@ -35,7 +34,7 @@ visit()
 
 @test "x-visit-folders: adds the immediate subdirectories" {
   visit "$TMP/tree"
-  [ "$status" -eq 0 ]
+  assert_success
   grep -q 'alpha' "$ADDED"
   grep -q 'beta' "$ADDED"
 }
@@ -60,55 +59,55 @@ visit()
 
 @test "x-visit-folders: reports how many it visited" {
   visit "$TMP/tree"
-  [[ "$output" == *"Visited 2 directories."* ]]
+  assert_output --partial "Visited 2 directories."
 }
 
 @test "x-visit-folders: dry run adds nothing" {
   visit --dry-run "$TMP/tree"
-  [ "$status" -eq 0 ]
-  [ ! -s "$ADDED" ]
-  [[ "$output" == *"(dry-run)"* ]]
+  assert_success
+  assert_file_empty "$ADDED"
+  assert_output --partial "(dry-run)"
 }
 
 @test "x-visit-folders: dry run still counts" {
   visit -n "$TMP/tree"
-  [[ "$output" == *"Visited 2 directories."* ]]
+  assert_output --partial "Visited 2 directories."
 }
 
 @test "x-visit-folders: verbose names each directory added" {
   visit --verbose "$TMP/tree"
-  [[ "$output" == *"Added:"* ]]
+  assert_output --partial "Added:"
 }
 
 @test "x-visit-folders: quiet by default" {
   visit "$TMP/tree"
-  [[ "$output" != *"Added:"* ]]
+  refute_output --partial "Added:"
 }
 
 @test "x-visit-folders: --help exits 0" {
   visit --help
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"Usage:"* ]]
+  assert_success
+  assert_output --partial "Usage:"
 }
 
 @test "x-visit-folders: an unknown option exits 1" {
   visit --bogus "$TMP/tree"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"Unknown option"* ]]
+  assert_failure 1
+  assert_output --partial "Unknown option"
 }
 
 @test "x-visit-folders: a non-directory target exits 1" {
   visit "$TMP/tree/afile.txt"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"Not a directory"* ]]
+  assert_failure 1
+  assert_output --partial "Not a directory"
 }
 
 @test "x-visit-folders: an empty directory adds nothing and still succeeds" {
   mkdir -p "$TMP/empty"
   visit "$TMP/empty"
-  [ "$status" -eq 0 ]
-  [ ! -s "$ADDED" ]
-  [[ "$output" == *"Visited 0 directories."* ]]
+  assert_success
+  assert_file_empty "$ADDED"
+  assert_output --partial "Visited 0 directories."
 }
 
 @test "x-visit-folders: survives zoxide failing" {
@@ -118,5 +117,5 @@ exit 1
 STUB
   chmod +x "$TMP/bin/zoxide"
   visit "$TMP/tree"
-  [ "$status" -eq 0 ]
+  assert_success
 }

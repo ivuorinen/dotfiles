@@ -1,5 +1,7 @@
 #!/usr/bin/env bats
 
+# bats file_tags=bin
+
 bats_require_minimum_version 1.5.0
 
 # x-codeql wraps the codeql CLI: it works out which languages a tree contains,
@@ -10,13 +12,15 @@ bats_require_minimum_version 1.5.0
 
 setup()
 {
+  load 'test_helper/common'
+  common_setup
   # See tests/claude-hooks-misc.bats: the submodule fixture below builds real
   # repos, so it must not inherit the git environment a commit hook carries
   # (GIT_INDEX_FILE and friends).
   unset GIT_INDEX_FILE GIT_DIR GIT_WORK_TREE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR GIT_PREFIX
 
   CQ="$BATS_TEST_DIRNAME/../local/bin/x-codeql"
-  TMP="$(mktemp -d)"
+  TMP="$BATS_TEST_TMPDIR/tmp"
   mkdir -p "$TMP/bin" "$TMP/src" "$TMP/out" "$TMP/cache"
   CALLS="$TMP/calls"
   : > "$CALLS"
@@ -93,11 +97,6 @@ STUB
   chmod +x "$TMP/bin/codeql"
 }
 
-teardown()
-{
-  rm -rf "$TMP"
-}
-
 cq()
 {
   cd "$TMP/out" || return 1
@@ -106,51 +105,51 @@ cq()
 
 @test "codeql: --help prints usage and exits 0" {
   cq --help
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"Usage:"* ]]
-  [[ "$output" == *"--parallel"* ]]
+  assert_success
+  assert_output --partial "Usage:"
+  assert_output --partial -- "--parallel"
 }
 
 @test "codeql: -v prints the version" {
   cq -v
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"x-codeql"* ]]
+  assert_success
+  assert_output --partial "x-codeql"
 }
 
 @test "codeql: an unknown option is an error" {
   cq --frobnicate
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"Unknown option: --frobnicate"* ]]
+  assert_failure 1
+  assert_output --partial "Unknown option: --frobnicate"
 }
 
 @test "codeql: a path that does not exist is an error" {
   cq --path "$TMP/nope"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"Path does not exist"* ]]
+  assert_failure 1
+  assert_output --partial "Path does not exist"
 }
 
 @test "codeql: refuses to run without the codeql binary" {
   printf 'x\n' > "$TMP/src/main.py"
   rm "$TMP/bin/codeql"
   cq --path "$TMP/src"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"codeql binary not found"* ]]
+  assert_failure 1
+  assert_output --partial "codeql binary not found"
 }
 
 @test "codeql: a tree with nothing recognisable is an error" {
   printf 'x\n' > "$TMP/src/README"
   cq --path "$TMP/src"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"No supported languages detected"* ]]
+  assert_failure 1
+  assert_output --partial "No supported languages detected"
 }
 
 @test "codeql: maps file extensions to languages" {
   printf 'x\n' > "$TMP/src/main.py"
   printf 'x\n' > "$TMP/src/main.go"
   cq --path "$TMP/src"
-  [[ "$output" == *"Found languages:"* ]]
-  [[ "$output" == *"python"* ]]
-  [[ "$output" == *"go"* ]]
+  assert_output --partial "Found languages:"
+  assert_output --partial "python"
+  assert_output --partial "go"
 }
 
 @test "codeql: counts each language once no matter how many files" {
@@ -159,7 +158,7 @@ cq()
   printf 'x\n' > "$TMP/src/c.js"
   cq --path "$TMP/src"
   langs=$(printf '%s\n' "$output" | sed -n 's/.*Found languages: //p')
-  [ "$langs" = "javascript" ]
+  assert_equal "$langs" "javascript"
 }
 
 @test "codeql: a workflow directory adds the actions language" {
@@ -167,8 +166,8 @@ cq()
   printf 'on: push\n' > "$TMP/src/.github/workflows/ci.yml"
   printf 'x\n' > "$TMP/src/main.py"
   cq --path "$TMP/src"
-  [[ "$output" == *"actions"* ]]
-  [[ "$output" == *"python"* ]]
+  assert_output --partial "actions"
+  assert_output --partial "python"
 }
 
 @test "codeql: ignores .git and node_modules" {
@@ -180,7 +179,7 @@ cq()
   printf 'x\n' > "$TMP/src/main.go"
   cq --path "$TMP/src"
   langs=$(printf '%s\n' "$output" | sed -n 's/.*Found languages: //p')
-  [ "$langs" = "go" ]
+  assert_equal "$langs" "go"
 }
 
 @test "codeql: C sources map to the cpp language" {
@@ -190,7 +189,7 @@ cq()
   printf 'x\n' > "$TMP/src/main.h"
   cq --path "$TMP/src"
   langs=$(printf '%s\n' "$output" | sed -n 's/.*Found languages: //p')
-  [ "$langs" = "cpp" ]
+  assert_equal "$langs" "cpp"
 }
 
 @test "codeql: in a git repo, submodule and gitignored files do not add languages" {
@@ -202,14 +201,14 @@ cq()
   git -C "$TMP/sub" init -q
   printf 'x\n' > "$TMP/sub/lib.h"
   git -C "$TMP/sub" add lib.h
-  git -C "$TMP/sub" -c user.name=t -c user.email=t@t -c commit.gpgsign=false \
+  git -C "$TMP/sub" -c commit.gpgsign=false \
     -c maintenance.auto=false commit -qm init
   git -C "$TMP/src" -c protocol.file.allow=always \
     submodule add -q "$TMP/sub" vendor/sub
-  [ -f "$TMP/src/vendor/sub/lib.h" ]
+  assert_file_exists "$TMP/src/vendor/sub/lib.h"
   cq --path "$TMP/src"
   langs=$(printf '%s\n' "$output" | sed -n 's/.*Found languages: //p')
-  [ "$langs" = "go" ]
+  assert_equal "$langs" "go"
 }
 
 @test "codeql: builds the database under the cache directory" {
@@ -223,14 +222,14 @@ cq()
   mkdir -p "$TMP/src/.github/codeql"
   printf 'paths-ignore:\n  - vendor/**\n' > "$TMP/src/.github/codeql/codeql-config.yml"
   cq --path "$TMP/src"
-  [ "$status" -eq 0 ]
+  assert_success
   grep -q "database create .*--codescanning-config=$TMP/src/.github/codeql/codeql-config.yml" "$CALLS"
 }
 
 @test "codeql: without a code-scanning config the flag is not passed" {
   printf 'x\n' > "$TMP/src/main.go"
   cq --path "$TMP/src"
-  [ "$status" -eq 0 ]
+  assert_success
   run ! grep -q -- "--codescanning-config" "$CALLS"
 }
 
@@ -241,7 +240,7 @@ cq()
   mkdir -p "$TMP/src/.github/codeql"
   printf 'paths-ignore:\n  - vendor/**\n' > "$TMP/src/.github/codeql/codeql-config.yml"
   cq --path "$TMP/src"
-  [ "$status" -eq 0 ]
+  assert_success
   grep "database create .*probe-db" "$CALLS" > "$TMP/probe-calls"
   run ! grep -q -- "--codescanning-config" "$TMP/probe-calls"
 }
@@ -256,8 +255,8 @@ cq()
 @test "codeql: drops the SARIF file when there are no findings" {
   printf 'x\n' > "$TMP/src/main.go"
   cq --path "$TMP/src"
-  [[ "$output" == *"No results found for go"* ]]
-  [ ! -f "$TMP/out/codeql-go.sarif" ]
+  assert_output --partial "No results found for go"
+  assert_file_not_exists "$TMP/out/codeql-go.sarif"
 }
 
 @test "codeql: keeps the SARIF file when there are findings" {
@@ -265,9 +264,9 @@ cq()
   cd "$TMP/out" || return 1
   run env PATH="$TMP/bin" XDG_CACHE_HOME="$TMP/cache" SARIF_RESULTS=2 \
     "$CQ" --path "$TMP/src"
-  [ "$status" -eq 0 ]
-  [ -f "$TMP/out/codeql-go.sarif" ]
-  [[ "$output" == *"Found 2 result(s) for go"* ]]
+  assert_success
+  assert_file_exists "$TMP/out/codeql-go.sarif"
+  assert_output --partial "Found 2 result(s) for go"
 }
 
 @test "codeql: lists the findings it found" {
@@ -275,8 +274,8 @@ cq()
   cd "$TMP/out" || return 1
   run env PATH="$TMP/bin" XDG_CACHE_HOME="$TMP/cache" SARIF_RESULTS=2 \
     "$CQ" --path "$TMP/src"
-  [[ "$output" == *"r1: first"* ]]
-  [[ "$output" == *"r2: second"* ]]
+  assert_output --partial "r1: first"
+  assert_output --partial "r2: second"
 }
 
 @test "codeql: falls back to the default pack when the suite is missing" {
@@ -284,8 +283,8 @@ cq()
   cd "$TMP/out" || return 1
   run env PATH="$TMP/bin" XDG_CACHE_HOME="$TMP/cache" SUITE_FAIL=1 \
     "$CQ" --path "$TMP/src"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"Suite not found, trying default pack"* ]]
+  assert_success
+  assert_output --partial "Suite not found, trying default pack"
   grep -q 'codeql/go-queries$' "$CALLS"
 }
 
@@ -296,9 +295,9 @@ cq()
   cd "$TMP/out" || return 1
   run env PATH="$TMP/bin" XDG_CACHE_HOME="$TMP/cache" SUITE_FAIL=1 DEFAULT_FAIL=1 \
     "$CQ" --path "$TMP/src"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"the real reason the suite run failed"* ]]
-  [[ "$output" == *"CodeQL analysis failed for go"* ]]
+  assert_failure 1
+  assert_output --partial "the real reason the suite run failed"
+  assert_output --partial "CodeQL analysis failed for go"
 }
 
 @test "codeql: the engine self-check actually runs on a python tree" {
@@ -306,16 +305,16 @@ cq()
   # that passes, so assert the evidence that it ran, not just a zero exit.
   printf 'x\n' > "$TMP/src/main.py"
   cq --path "$TMP/src"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"Engine self-check passed"* ]]
+  assert_success
+  assert_output --partial "Engine self-check passed"
   grep -q -- '--threat-model=all' "$CALLS"
 }
 
 @test "codeql: the self-check does not run when no python is present" {
   printf 'x\n' > "$TMP/src/main.go"
   cq --path "$TMP/src"
-  [ "$status" -eq 0 ]
-  [[ "$output" != *"Engine self-check"* ]]
+  assert_success
+  refute_output --partial "Engine self-check"
 }
 
 @test "codeql: a probe that detects nothing aborts the run" {
@@ -324,26 +323,26 @@ cq()
   printf 'x\n' > "$TMP/src/main.py"
   cd "$TMP/out" || return 1
   run env PATH="$TMP/bin" XDG_CACHE_HOME="$TMP/cache" PROBE_FAIL=1 "$CQ" --path "$TMP/src"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"engine self-check FAILED"* ]]
-  [[ "$output" == *"codeql/python-all"* ]]
+  assert_failure 1
+  assert_output --partial "engine self-check FAILED"
+  assert_output --partial "codeql/python-all"
 }
 
 @test "codeql: a probe that cannot be built warns and continues" {
   printf 'x\n' > "$TMP/src/main.py"
   cd "$TMP/out" || return 1
   run env PATH="$TMP/bin" XDG_CACHE_HOME="$TMP/cache" PROBE_BUILD_FAIL=1 "$CQ" --path "$TMP/src"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"could not build its probe database"* ]]
-  [[ "$output" != *"Engine self-check passed"* ]]
+  assert_success
+  assert_output --partial "could not build its probe database"
+  refute_output --partial "Engine self-check passed"
 }
 
 @test "codeql: --parallel analyses every language" {
   printf 'x\n' > "$TMP/src/main.go"
   printf 'x\n' > "$TMP/src/main.py"
   cq --path "$TMP/src" --parallel
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"Running analyses in parallel"* ]]
+  assert_success
+  assert_output --partial "Running analyses in parallel"
   grep -q -- '--language=go' "$CALLS"
   grep -q -- '--language=python' "$CALLS"
 }
@@ -351,6 +350,6 @@ cq()
 @test "codeql: --path defaults to the current directory" {
   printf 'x\n' > "$TMP/out/main.go"
   cq
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"Detecting languages in $TMP/out"* ]]
+  assert_success
+  assert_output --partial "Detecting languages in $TMP/out"
 }

@@ -1,8 +1,13 @@
 #!/usr/bin/env bats
 
+# bats file_tags=bin
+
 setup()
 {
-  STUB_DIR="$(mktemp -d)"
+  load 'test_helper/common'
+  common_setup
+  STUB_DIR="$BATS_TEST_TMPDIR/stubs"
+  mkdir -p "$STUB_DIR"
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
 
   # mysql stub: returns two table names, honoring -N (skip header row)
@@ -36,14 +41,9 @@ STUB
   cd "$STUB_DIR" || return 1
 }
 
-teardown()
-{
-  rm -rf "$STUB_DIR"
-}
-
 @test "x-backup-mysql-with-prefix: passes each table as a separate argument" {
   run bash "$REPO_ROOT/local/bin/x-backup-mysql-with-prefix" wp_ mysite wordpress
-  [ "$status" -eq 0 ]
+  assert_success
   local argc
   argc=$(cat "$STUB_DIR/argc.txt")
   # database + wp_options + wp_posts = 3 args
@@ -52,5 +52,5 @@ teardown()
 
 @test "x-backup-mysql-with-prefix: exits 1 without required arguments" {
   run bash "$REPO_ROOT/local/bin/x-backup-mysql-with-prefix"
-  [ "$status" -eq 1 ]
+  assert_failure 1
 }

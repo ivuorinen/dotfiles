@@ -1,5 +1,7 @@
 #!/usr/bin/env bats
 
+# bats file_tags=bin
+
 bats_require_minimum_version 1.5.0
 
 # tv-gh-repos backs a television channel: it caches the repository list from
@@ -10,6 +12,8 @@ bats_require_minimum_version 1.5.0
 
 setup()
 {
+  load 'test_helper/common'
+  common_setup
   # See tests/claude-hooks-misc.bats: keeps fixture commits off the
   # 1Password-backed signing key, which costs 60s and fails when locked.
   # This file alone spent 253s of the suite's runtime on that timeout.
@@ -18,7 +22,7 @@ setup()
     GIT_CONFIG_KEY_1=maintenance.auto GIT_CONFIG_VALUE_1=false
 
   TVR="$BATS_TEST_DIRNAME/../local/bin/tv-gh-repos"
-  TMP="$(mktemp -d)"
+  TMP="$BATS_TEST_TMPDIR/tmp"
   mkdir -p "$TMP/bin" "$TMP/cache" "$TMP/code"
   CALLS="$TMP/calls"
   CLIP="$TMP/clipboard"
@@ -82,11 +86,6 @@ STUB
   chmod +x "$TMP/bin/gh" "$TMP/bin/xclip"
 }
 
-teardown()
-{
-  rm -rf "$TMP"
-}
-
 tvr()
 {
   run env PATH="$TMP/bin" HOME="$TMP/home" XDG_CACHE_HOME="$TMP/cache" \
@@ -101,41 +100,40 @@ clone_locally()
   git init --quiet -b main "$TMP/code/$repo"
   printf 'x\n' > "$TMP/code/$repo/file"
   git -C "$TMP/code/$repo" add -A
-  git -C "$TMP/code/$repo" -c user.email=t@example.com -c user.name=Test \
-    commit --quiet -m first
+  git -C "$TMP/code/$repo" commit --quiet -m first
 }
 
 @test "tv-gh-repos: no command prints usage" {
   tvr
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"clone"* ]]
-  [[ "$output" == *"preview"* ]]
+  assert_success
+  assert_output --partial "clone"
+  assert_output --partial "preview"
 }
 
 @test "tv-gh-repos: an unknown command exits 1" {
   tvr frobnicate
-  [ "$status" -eq 1 ]
+  assert_failure 1
 }
 
 @test "tv-gh-repos: refuses to run without gh" {
   rm "$TMP/bin/gh"
   tvr list
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"required command not found: gh"* ]]
+  assert_failure
+  assert_output --partial "required command not found: gh"
 }
 
 @test "tv-gh-repos: list builds the cache and prints a row per repository" {
   tvr list
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"tester/alpha"* ]]
-  [[ "$output" == *"tester/beta"* ]]
-  [[ "$output" == *"acme/gamma"* ]]
+  assert_success
+  assert_output --partial "tester/alpha"
+  assert_output --partial "tester/beta"
+  assert_output --partial "acme/gamma"
 }
 
 @test "tv-gh-repos: the cache files are written" {
   tvr list
-  [ -s "$TMP/cache/television/gh-repos/repos.json" ]
-  [ -s "$TMP/cache/television/gh-repos/repos.tsv" ]
+  assert_file_not_empty "$TMP/cache/television/gh-repos/repos.json"
+  assert_file_not_empty "$TMP/cache/television/gh-repos/repos.tsv"
 }
 
 @test "tv-gh-repos: organisations are included as well as the user" {
@@ -155,7 +153,7 @@ clone_locally()
   tvr list
   : > "$CALLS"
   tvr list
-  [ ! -s "$CALLS" ]
+  assert_file_empty "$CALLS"
 }
 
 @test "tv-gh-repos: --refresh rebuilds the cache anyway" {
@@ -175,92 +173,92 @@ clone_locally()
 
 @test "tv-gh-repos: refresh says where the cache is" {
   tvr refresh
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"Refreshed cache"* ]]
+  assert_success
+  assert_output --partial "Refreshed cache"
 }
 
 @test "tv-gh-repos: one owner failing does not lose the others" {
   # A single inaccessible organisation must not empty the whole list.
   run env PATH="$TMP/bin" HOME="$TMP/home" XDG_CACHE_HOME="$TMP/cache" \
     GH_REPOS_CODE_ROOT="$TMP/code" GH_LIST_FAIL=acme "$TVR" list
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"tester/alpha"* ]]
-  [[ "$output" == *"tester/beta"* ]]
-  [[ "$output" != *"acme/gamma"* ]]
+  assert_success
+  assert_output --partial "tester/alpha"
+  assert_output --partial "tester/beta"
+  refute_output --partial "acme/gamma"
 }
 
 @test "tv-gh-repos: a refresh leaves a concurrent refresh's files alone" {
   # The exit trap used to glob owner.* and repos.*.* across the cache
   # dir, deleting whatever another refresh had in flight.
   tvr refresh
-  [ "$status" -eq 0 ]
+  assert_success
   local cache_dir
   cache_dir="$(dirname "$(find "$TMP/cache" -name repos.json | head -n 1)")"
   : > "$cache_dir/owner.ndjson.OTHER1"
   : > "$cache_dir/repos.json.OTHER2"
   mkdir "$cache_dir/refresh.OTHER3"
   tvr refresh
-  [ "$status" -eq 0 ]
-  [ -e "$cache_dir/owner.ndjson.OTHER1" ]
-  [ -e "$cache_dir/repos.json.OTHER2" ]
-  [ -d "$cache_dir/refresh.OTHER3" ]
+  assert_success
+  assert_exists "$cache_dir/owner.ndjson.OTHER1"
+  assert_exists "$cache_dir/repos.json.OTHER2"
+  assert_dir_exists "$cache_dir/refresh.OTHER3"
   # and its own per-run dir is gone
   [ "$(find "$cache_dir" -maxdepth 1 -name 'refresh.*' | wc -l | tr -d ' ')" -eq 1 ]
 }
 
 @test "tv-gh-repos: an unknown list argument is rejected" {
   tvr list sideways
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"unknown list argument"* ]]
+  assert_failure
+  assert_output --partial "unknown list argument"
 }
 
 @test "tv-gh-repos: the public filter drops private repositories" {
   tvr list public
-  [[ "$output" == *"tester/alpha"* ]]
-  [[ "$output" != *"tester/beta"* ]]
+  assert_output --partial "tester/alpha"
+  refute_output --partial "tester/beta"
 }
 
 @test "tv-gh-repos: the private filter keeps only private repositories" {
   tvr list private
-  [[ "$output" == *"tester/beta"* ]]
-  [[ "$output" != *"tester/alpha"* ]]
+  assert_output --partial "tester/beta"
+  refute_output --partial "tester/alpha"
 }
 
 @test "tv-gh-repos: the forks filter splits forks from the rest" {
   tvr list forks
-  [[ "$output" == *"tester/beta"* ]]
-  [[ "$output" != *"tester/alpha"* ]]
+  assert_output --partial "tester/beta"
+  refute_output --partial "tester/alpha"
   tvr list non-forks
-  [[ "$output" == *"tester/alpha"* ]]
-  [[ "$output" != *"tester/beta"* ]]
+  assert_output --partial "tester/alpha"
+  refute_output --partial "tester/beta"
 }
 
 @test "tv-gh-repos: the user and organizations filters split by owner type" {
   tvr list user
-  [[ "$output" == *"tester/alpha"* ]]
-  [[ "$output" != *"acme/gamma"* ]]
+  assert_output --partial "tester/alpha"
+  refute_output --partial "acme/gamma"
   tvr list organizations
-  [[ "$output" == *"acme/gamma"* ]]
-  [[ "$output" != *"tester/alpha"* ]]
+  assert_output --partial "acme/gamma"
+  refute_output --partial "tester/alpha"
 }
 
 @test "tv-gh-repos: the cloned filter reflects what is on disk" {
   clone_locally "tester/alpha"
   tvr list cloned
-  [[ "$output" == *"tester/alpha"* ]]
-  [[ "$output" != *"acme/gamma"* ]]
+  assert_output --partial "tester/alpha"
+  refute_output --partial "acme/gamma"
 }
 
 @test "tv-gh-repos: the uncloned filter is the complement" {
   clone_locally "tester/alpha"
   tvr list uncloned
-  [[ "$output" != *"tester/alpha"* ]]
-  [[ "$output" == *"acme/gamma"* ]]
+  refute_output --partial "tester/alpha"
+  assert_output --partial "acme/gamma"
 }
 
 @test "tv-gh-repos: --json emits parseable JSON with the same repositories" {
   tvr list --json
-  [ "$status" -eq 0 ]
+  assert_success
   printf '%s' "$output" | jq -e 'type == "array"' > /dev/null
   printf '%s' "$output" | jq -e 'map(.nameWithOwner) | index("tester/alpha")' > /dev/null
 }
@@ -282,30 +280,30 @@ clone_locally()
 @test "tv-gh-repos: a repository name that is not owner/repo is rejected" {
   # The name reaches git and gh command lines, so it is validated first.
   tvr clone 'evil; rm -rf /'
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"invalid repository name"* ]]
+  assert_failure
+  assert_output --partial "invalid repository name"
   run ! grep -q 'repo view' "$CALLS"
 }
 
 @test "tv-gh-repos: cloning something already cloned does nothing" {
   clone_locally "tester/alpha"
   tvr clone tester/alpha
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"Already cloned"* ]]
+  assert_success
+  assert_output --partial "Already cloned"
   run ! grep -q 'repo view' "$CALLS"
 }
 
 @test "tv-gh-repos: a target that exists but is not a repository is an error" {
   mkdir -p "$TMP/code/tester/alpha"
   tvr clone tester/alpha
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"not a Git repository"* ]]
+  assert_failure
+  assert_output --partial "not a Git repository"
 }
 
 @test "tv-gh-repos: pulling something that is not cloned is an error" {
   tvr pull tester/alpha
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"not cloned"* ]]
+  assert_failure
+  assert_output --partial "not cloned"
 }
 
 @test "tv-gh-repos: pulling refuses to touch a dirty worktree" {
@@ -314,32 +312,32 @@ clone_locally()
   clone_locally "tester/alpha"
   printf 'uncommitted\n' >> "$TMP/code/tester/alpha/file"
   tvr pull tester/alpha
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"worktree is dirty"* ]]
+  assert_failure
+  assert_output --partial "worktree is dirty"
 }
 
 @test "tv-gh-repos: editing something that is not cloned is an error" {
   tvr edit tester/alpha
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"not cloned"* ]]
+  assert_failure
+  assert_output --partial "not cloned"
 }
 
 @test "tv-gh-repos: copy-url puts the url on the clipboard" {
   tvr copy-url tester/alpha
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"Copied: https://example.invalid/tester/alpha"* ]]
+  assert_success
+  assert_output --partial "Copied: https://example.invalid/tester/alpha"
   grep -q 'https://example.invalid/tester/alpha' "$CLIP"
 }
 
 @test "tv-gh-repos: copy-url says so when there is no clipboard command" {
   rm "$TMP/bin/xclip"
   tvr copy-url tester/alpha
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"no supported clipboard command"* ]]
+  assert_failure
+  assert_output --partial "no supported clipboard command"
 }
 
 @test "tv-gh-repos: open asks gh to open the page" {
   tvr open tester/alpha
-  [ "$status" -eq 0 ]
+  assert_success
   grep -q 'repo view tester/alpha --web' "$CALLS"
 }

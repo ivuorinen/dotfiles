@@ -1,5 +1,7 @@
 #!/usr/bin/env bats
 
+# bats file_tags=bin
+
 bats_require_minimum_version 1.5.0
 
 # x-dfm-docs-tmux-keybindings regenerates docs/tmux-keybindings.md from
@@ -15,8 +17,11 @@ bats_require_minimum_version 1.5.0
 
 setup()
 {
+  load 'test_helper/common'
+  common_setup
   GEN="$BATS_TEST_DIRNAME/../local/bin/x-dfm-docs-tmux-keybindings"
-  TMP="$(mktemp -d)"
+  TMP="$BATS_TEST_TMPDIR/tmp"
+  mkdir -p "$TMP"
   DOT="$TMP/dotfiles"
   mkdir -p "$TMP/bin" "$DOT/config" "$DOT/docs"
   OUT="$DOT/docs/tmux-keybindings.md"
@@ -80,11 +85,6 @@ STUB
   chmod +x "$TMP/bin/tmux"
 }
 
-teardown()
-{
-  rm -rf "$TMP"
-}
-
 gen()
 {
   run env PATH="$TMP/bin" HOME="$TMP/home" DOTFILES="$DOT" "$GEN"
@@ -93,27 +93,27 @@ gen()
 @test "docs-tmux: refuses to run without tmux" {
   rm "$TMP/bin/tmux"
   gen
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"tmux not found"* ]]
+  assert_failure
+  assert_output --partial "tmux not found"
 }
 
 @test "docs-tmux: writes the doc and says where" {
   gen
-  [ "$status" -eq 0 ]
-  [ -f "$OUT" ]
-  [[ "$output" == *"$OUT"* ]]
+  assert_success
+  assert_file_exists "$OUT"
+  assert_output --partial "$OUT"
 }
 
 @test "docs-tmux: the doc has a title and the leader key" {
   gen
-  [[ "$(head -1 "$OUT")" == "# tmux keybindings" ]]
+  assert_equal "$(head -1 "$OUT")" "# tmux keybindings"
   grep -q 'Leader: `<ctrl><space>`' "$OUT"
 }
 
 @test "docs-tmux: preferred tables come first, the rest follow sorted" {
   gen
   order=$(grep '^## ' "$OUT" | tr -d '#' | tr -d ' ' | tr '\n' ',')
-  [ "$order" = "prefix,root,copy-mode,zzz-custom," ]
+  assert_equal "$order" "prefix,root,copy-mode,zzz-custom,"
 }
 
 @test "docs-tmux: a table tmux reports but the preferred list omits is still written" {
@@ -166,6 +166,6 @@ gen()
 @test "docs-tmux: leaves no temp file behind" {
   mkdir -p "$TMP/tmpdir"
   run env PATH="$TMP/bin" HOME="$TMP/home" TMPDIR="$TMP/tmpdir" DOTFILES="$DOT" "$GEN"
-  [ "$status" -eq 0 ]
+  assert_success
   [ -z "$(ls -A "$TMP/tmpdir")" ]
 }
