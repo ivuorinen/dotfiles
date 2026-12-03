@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # @description Run the bats test files that changed paths affect
 #USAGE about "Select the bats files covering the given changed paths and run them through bats-run.sh"
+#USAGE flag "-h --help" help="Show help"
 #USAGE flag "--list" help="Print the selected test files instead of running them"
 #USAGE arg "[path]..." help="Changed paths, relative to the repository root (the pre-push hook passes them)"
 #
@@ -25,14 +26,26 @@ set -euo pipefail
 root=$(cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$root"
 
+# The help is built from the #USAGE lines above, so it is written once.
+usage()
+{
+  echo "Usage: scripts/bats-affected.sh [-h] [--list] [path]..."
+  awk -F'"' '/^#USAGE about/ { print $2 } /^#USAGE (flag|arg)/ { printf "  %-10s %s\n", $2, $4 }' \
+    "$root/scripts/bats-affected.sh"
+  return 0
+}
+
 list=0
 paths=()
 for arg in ${1+"$@"}; do
-  if [[ "$arg" == --list ]]; then
-    list=1
-  else
-    paths+=("$arg")
-  fi
+  case "$arg" in
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    --list) list=1 ;;
+    *) paths+=("$arg") ;;
+  esac
 done
 
 selection=""

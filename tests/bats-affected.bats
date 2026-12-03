@@ -98,6 +98,20 @@ unmatched()
   assert_stderr --partial "bats-affected: running 1 test file(s): tests/x-hr.bats"
 }
 
+@test "bats-affected: -h and --help print the usage and run nothing" {
+  # Before, a help flag was taken for a changed path and ran every test file
+  # that mentions it.
+  local flag
+  stub_bats
+  for flag in -h --help; do
+    run --separate-stderr env PATH="$STUB:$PATH" "$AFFECTED" "$flag"
+    assert_success
+    assert_line --index 0 "Usage: scripts/bats-affected.sh [-h] [--list] [path]..."
+    assert_line --partial -- "--list"
+    refute_line --partial "ARG:"
+  done
+}
+
 @test "bats-affected: a failing run exits with bats' own status, so the push stops" {
   stub_bats 3
   run --separate-stderr env PATH="$STUB:$PATH" "$AFFECTED" tests/x-hr.bats
