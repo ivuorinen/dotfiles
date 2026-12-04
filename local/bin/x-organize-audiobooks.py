@@ -150,7 +150,7 @@ def move(root: Path, src: str, folder: str, filename: str) -> None:
     directory = root / folder
     created = not directory.is_dir()
     if created:
-        directory.mkdir()  # NOSONAR (S8707, see check_length)
+        directory.mkdir()  # NOSONAR(S8707)
     try:
         os.link(root / src, directory / filename)  # NOSONAR
     except OSError:
