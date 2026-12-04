@@ -24,7 +24,7 @@ interface PiApi {
 }
 
 interface GitBan {
-  subcommands: string
+  subcommands: string[]
   flags: RegExp
   reason: string
 }
@@ -37,8 +37,6 @@ const CALL_RUNNER =
   /\b(?:sh|bash|system|popen|Popen|run|call|check_call|check_output|exec|execSync|spawnSync)\s*\(\s*$/
 const SHELL_RUNNER = /\b(?:ba|z|da)?sh\s+-[abd-z]*c[a-z]*\s+$/
 const TEMPLATE_RUNNER = /(?:\bsh|\$)$/
-// Global options that may sit between `git` and its subcommand (-C dir, -c k=v, --x=y).
-const GIT_OPTIONS = String.raw`(?:\s+-[Cc]\s+\S+|\s+-{1,2}[\w-]+(?:=\S+)?)*`
 const NO_VERIFY_CALL =
   /\bcommit\s*\([^)]*\b(?:no_verify\s*=\s*True|noVerify\s*:\s*true)\b/
 // A trailer starts a message line, so a subject that names the trailer passes.
@@ -52,23 +50,23 @@ const MAX_NESTING = 3
 
 const GIT_BANS: GitBan[] = [
   {
-    subcommands: 'commit|push|merge|am|rebase',
+    subcommands: ['commit', 'push', 'merge', 'am', 'rebase'],
     flags: /\s--no-verify(?=[\s)]|$)/,
     reason:
       '--no-verify skips the git hooks (lint, commitlint, secret scan); let them run',
   },
   {
-    subcommands: 'commit',
+    subcommands: ['commit'],
     flags: /\s-[a-mo-zA-Z]*n[a-zA-Z]*(?=[\s)]|$)/,
     reason: 'git commit -n skips the git hooks; let them run',
   },
   {
-    subcommands: 'add',
+    subcommands: ['add'],
     flags: /\s(?:--all|-[a-zB-Z]*A[a-zA-Z]*|\.|:\/)(?=[\s)]|$)/,
     reason: 'git add -A, --all and . stage the whole tree; stage the explicit paths',
   },
   {
-    subcommands: 'commit',
+    subcommands: ['commit'],
     flags: /\s(?:--all|-[b-zA-Z]*a[a-zA-Z]*)(?=[\s)]|$)/,
     reason: 'git commit -a and --all commit every tracked change; stage explicit paths',
   },
@@ -112,10 +110,24 @@ function commandLiterals(segment: string): string[] {
 }
 
 /** The arguments after `git <subcommand>` in a segment, or undefined when it is another command. */
-function gitArguments(segment: string, subcommands: string): string | undefined {
-  const pattern = new RegExp(String.raw`\bgit${GIT_OPTIONS}\s+(?:${subcommands})\b`)
-  const match = pattern.exec(segment)
-  return match ? segment.slice(match.index + match[0].length) : undefined
+function gitArguments(segment: string, subcommands: string[]): string | undefined {
+  for (const git of segment.matchAll(/\bgit(?=\s)/g)) {
+    // The global options before the subcommand (-C dir, -c k=v, --x=y) are skipped
+    // a word at a time, so no regex repeats a group of quantified tokens, and the
+    // subcommand is a whole word: `commit-tree` is never `commit`.
+    const start = git.index + git[0].length
+    const words = [...segment.slice(start).matchAll(/\S+/g)]
+    let i = 0
+    let word = words.at(i)
+    while (word?.[0].startsWith('-')) {
+      i += word[0] === '-C' || word[0] === '-c' ? 2 : 1
+      word = words.at(i)
+    }
+    if (word && subcommands.includes(word[0])) {
+      return segment.slice(start + word.index + word[0].length)
+    }
+  }
+  return undefined
 }
 
 /** Why one simple command breaks a mandate by itself, before the strings it runs are checked. */
