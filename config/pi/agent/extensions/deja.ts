@@ -101,7 +101,7 @@ function userText(message: Message | undefined): string {
     .trim()
 }
 
-export default function (pi: PiApi) {
+export default function deja(pi: PiApi) {
   // The same prompt reaches the context event more than once in a turn, once per
   // provider request, so the pending answer is cached: a repeat waits on it rather
   // than asking again or reading the previous prompt's answer.
@@ -264,72 +264,69 @@ export default function (pi: PiApi) {
   // read and takes a replacement back, so the repair arrives beside the error in
   // the same turn instead of a turn later.
   const repaired: Record<string, Promise<string>> = {}
+  // One deja call per tool call: omp can hand the same result over more than once,
+  // and a repeat waits on the first answer instead of asking again.
+  const ask = (id: string, args: string[], payload: Record<string, unknown>) => {
+    if (!(id in repaired)) {
+      repaired[id] = run(
+        args,
+        JSON.stringify({ ...payload, session_id: sessionID(), cwd: process.cwd() }),
+      )
+    }
+    return repaired[id]
+  }
+
+  // A file the agent just opened is the step before it changes that file,
+  // and omp has no handler that runs earlier whose return the model reads.
+  // So the file's own history goes out here: what past sessions decided about
+  // it. deja answers once per session per fact, so re-reading the same file
+  // stays quiet. An edit or a write without a read before it gets the same
+  // line, for the edits after it.
+  const fileHistory = (event: ToolResultEvent): Promise<string> | string => {
+    // omp's edit names its file only in the anchor its input opens with,
+    // "[path#HASH]".
+    const anchor = /^\s*\[([^\]#]+)#/.exec(String(event.input?.input ?? ''))
+    const path = String(event.input?.path || event.input?.file_path || anchor?.[1] || '')
+    if (!path) return ''
+    return ask(`file:${String(event.toolCallId ?? '')}`, ['hook-tool', '--plain'], {
+      tool_name: event.toolName,
+      tool_input: { file_path: path },
+    })
+  }
+
+  const failureRepair = (
+    event: ToolResultEvent,
+    parts: TextPart[],
+  ): Promise<string> | string => {
+    // omp's bash tool reports a non-zero exit in details.exitCode and leaves
+    // isError false: gating on isError alone stays silent on every failed build.
+    const failed =
+      event.isError === true ||
+      (typeof event.details?.exitCode === 'number' && event.details.exitCode !== 0)
+    if (!failed) return ''
+    const output = parts
+      .filter((part) => part?.type === 'text' && typeof part.text === 'string')
+      .map((part) => part.text)
+      .join('\n')
+    if (!output.trim()) return ''
+    return ask(String(event.toolCallId ?? ''), ['hook-tool-after', '--plain'], {
+      tool_name: 'bash',
+      tool_response: output,
+    })
+  }
+
   pi.on('tool_result', async (event: ToolResultEvent) => {
     try {
       if (!event) return
-      // A file the agent just opened is the step before it changes that file,
-      // and omp has no handler that runs earlier whose return the model reads.
-      // So the file's own history goes out here: what past sessions decided about
-      // it. deja answers once per session per fact, so re-reading the same file
-      // stays quiet. An edit or a write without a read before it gets the same
-      // line, for the edits after it.
-      if (
-        event.toolName === 'read' ||
-        event.toolName === 'edit' ||
-        event.toolName === 'write'
-      ) {
-        // omp's edit names its file only in the anchor its input opens with,
-        // "[path#HASH]".
-        const anchor = /^\s*\[([^\]#]+)#/.exec(String(event.input?.input ?? ''))
-        const path = String(
-          event.input?.path || event.input?.file_path || anchor?.[1] || '',
-        )
-        if (!path) return
-        const parts = Array.isArray(event.content) ? event.content : []
-        const id = `file:${String(event.toolCallId ?? '')}`
-        if (!(id in repaired)) {
-          repaired[id] = run(
-            ['hook-tool', '--plain'],
-            JSON.stringify({
-              tool_name: event.toolName,
-              tool_input: { file_path: path },
-              session_id: sessionID(),
-              cwd: process.cwd(),
-            }),
-          )
-        }
-        const note = await repaired[id]
-        if (!note) return
-        return { content: parts.concat([{ type: 'text', text: note }]) }
-      }
-      if (event.toolName !== 'bash') return
-      // omp's bash tool reports a non-zero exit in details.exitCode and leaves
-      // isError false: gating on isError alone stays silent on every failed build.
-      const failed =
-        event.isError === true ||
-        (typeof event.details?.exitCode === 'number' && event.details.exitCode !== 0)
-      if (!failed) return
       const parts = Array.isArray(event.content) ? event.content : []
-      const output = parts
-        .filter((part) => part?.type === 'text' && typeof part.text === 'string')
-        .map((part) => part.text)
-        .join('\n')
-      if (!output.trim()) return
-      const id = String(event.toolCallId ?? '')
-      if (!(id in repaired)) {
-        repaired[id] = run(
-          ['hook-tool-after', '--plain'],
-          JSON.stringify({
-            tool_name: 'bash',
-            tool_response: output,
-            session_id: sessionID(),
-            cwd: process.cwd(),
-          }),
-        )
+      let note = ''
+      if (['read', 'edit', 'write'].includes(event.toolName ?? '')) {
+        note = await fileHistory(event)
+      } else if (event.toolName === 'bash') {
+        note = await failureRepair(event, parts)
       }
-      const line = await repaired[id]
-      if (!line) return
-      return { content: parts.concat([{ type: 'text', text: line }]) }
+      if (!note) return
+      return { content: parts.concat([{ type: 'text', text: note }]) }
     } catch {
       // never turn a failed command into a failed session
     }
