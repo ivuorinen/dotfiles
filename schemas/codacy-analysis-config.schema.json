@@ -1,0 +1,43 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "codacy-analysis configuration",
+  "description": "Repo-local schema for .codacy/codacy.config.json and its baseline, written by codacy-analysis init and update-config: no upstream schema exists. Types follow the keys this repo's files set; other keys are allowed.",
+  "type": "object",
+  "properties": {
+    "version": { "type": "integer" },
+    "metadata": {
+      "type": "object",
+      "properties": {
+        "source": { "type": "string" },
+        "provider": { "type": ["string", "null"] },
+        "organization": { "type": ["string", "null"] },
+        "repositoryId": { "type": ["string", "null"] },
+        "repositoryName": { "type": ["string", "null"] },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" },
+        "languages": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "tools": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["toolId"],
+        "properties": {
+          "toolId": { "type": "string" },
+          "localConfigurationFile": { "type": ["string", "null"] },
+          "useLocalConfigurationFile": { "type": "boolean" },
+          "patterns": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["patternId"],
+              "properties": { "patternId": { "type": "string" } }
+            }
+          }
+        }
+      }
+    },
+    "exclude": { "type": "array", "items": { "type": "string" } }
+  }
+}

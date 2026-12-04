@@ -43,6 +43,9 @@ customCatalog:
     - name: Codacy
       fileMatch: [.codacy.yml]
       location: schemas/codacy.schema.json
+    - name: codacy-analysis config
+      fileMatch: [.codacy/codacy.config.json, .codacy/codacy.config.baseline.json]
+      location: schemas/codacy-analysis-config.schema.json
     - name: Exclusion baseline
       fileMatch: [.exclusion-baseline.json]
       location: schemas/exclusion-baseline.schema.json
