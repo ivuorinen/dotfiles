@@ -118,34 +118,44 @@ function gitArguments(segment: string, subcommands: string): string | undefined 
   return match ? segment.slice(match.index + match[0].length) : undefined
 }
 
+/** Why one simple command breaks a mandate by itself, before the strings it runs are checked. */
+function directViolation(segment: string): string | undefined {
+  // Quoted strings emptied, so message and pattern words never read as flags.
+  const bare = segment.replace(LITERAL, "''")
+  if (NO_VERIFY_CALL.test(bare)) {
+    return "no_verify skips the git hooks in omp's commit helper; let them run"
+  }
+  if (PUBLISHING_COMMAND.test(bare) && SESSION_REFERENCE.test(segment)) {
+    return 'session references (Claude-Session: trailers, claude.ai session links) never leave the machine; drop the line'
+  }
+  for (const ban of GIT_BANS) {
+    const args = gitArguments(bare, ban.subcommands)
+    if (args !== undefined && ban.flags.test(args)) return ban.reason
+  }
+  return undefined
+}
+
 /** Why a command text breaks a RULES.md git mandate, or undefined when it does not. */
 function violation(text: string, depth = 0): string | undefined {
   for (const segment of segments(text)) {
-    // Quoted strings emptied, so message and pattern words never read as flags.
-    const bare = segment.replace(LITERAL, "''")
-    if (NO_VERIFY_CALL.test(bare)) {
-      return "no_verify skips the git hooks in omp's commit helper; let them run"
-    }
-    if (PUBLISHING_COMMAND.test(bare) && SESSION_REFERENCE.test(segment)) {
-      return 'session references (Claude-Session: trailers, claude.ai session links) never leave the machine; drop the line'
-    }
-    for (const ban of GIT_BANS) {
-      const args = gitArguments(bare, ban.subcommands)
-      if (args !== undefined && ban.flags.test(args)) return ban.reason
-    }
-    if (depth < MAX_NESTING) {
-      for (const inner of commandLiterals(segment)) {
-        const reason = violation(inner, depth + 1)
-        if (reason) return reason
-      }
+    const reason = directViolation(segment)
+    if (reason) return reason
+    if (depth >= MAX_NESTING) continue
+    for (const inner of commandLiterals(segment)) {
+      const nested = violation(inner, depth + 1)
+      if (nested) return nested
     }
   }
   return undefined
 }
 
-/** Registers the pre-execution check; a throwing handler makes omp block the call. */
-export default function (pi: PiApi) {
-  pi.on('tool_call', async (event: ToolCallEvent) => {
+/**
+ * Registers the pre-execution check; a throwing handler makes omp block the call.
+ * The handler is synchronous: omp awaits whatever a handler returns, and a
+ * Promise around an answer computed in place only costs a microtask per call.
+ */
+export default function gitPolicy(pi: PiApi) {
+  pi.on('tool_call', (event: ToolCallEvent) => {
     const input = event.input ?? {}
     const commands = Array.isArray(input.commands) ? input.commands : []
     for (const text of [input.command, input.code, ...commands]) {
