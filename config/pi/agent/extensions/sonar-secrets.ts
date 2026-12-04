@@ -28,6 +28,7 @@ import { existsSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { inspect } from 'node:util'
 
 // omp gives a handler 30 seconds, so a scan that hangs reports itself first.
 const HOOK_TIMEOUT_MS = 25000
@@ -39,7 +40,7 @@ const SECRETS_NOTICE_BLOCKED_TEMPLATE =
 const SECRETS_ERROR_SCANNING_TEMPLATE =
   'could not verify this message for secrets ({reason})'
 const NO_BYPASS_SENTENCE =
-  'Do not attempt to access this file another way (e.g. via bash) — inform the user of the block and ask before taking any other action. Scan only specific files with sonar analyze secrets <files>. Do not scan whole trees with . or a repository-root path.'
+  'Do not attempt to access this file another way (e.g. via bash) — inform the user of the block and ask before taking any other action. Scan only specific files, naming each one to sonar analyze secrets. Do not scan whole trees with . or a repository-root path.'
 
 interface ExtensionContext {
   cwd: string
@@ -76,8 +77,11 @@ interface Decision {
 
 function runHook<T>(subcommand: string, payload: unknown): Promise<T> {
   const { promise, resolve: done, reject } = Promise.withResolvers<T>()
+  // NOSONAR: S4036. `sonar` is found on PATH on purpose. Its mise install path
+  // is versioned, a machine without it must keep working (see the header), and
+  // whoever can write a PATH directory already runs code as this user.
   const child = execFile(
-    'sonar',
+    'sonar', // NOSONAR
     ['hook', ...subcommand.split(' ')],
     { timeout: HOOK_TIMEOUT_MS },
     (error, stdout) => {
@@ -104,13 +108,15 @@ async function runDecisionHook(subcommand: string, payload: unknown): Promise<De
   return answer as Decision
 }
 
+// inspect, not String: a rejection with a plain object would otherwise put
+// "[object Object]" in the reason the user reads.
 function describeError(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
+  return error instanceof Error ? error.message : inspect(error)
 }
 
 // execFile reports a missing `sonar` as ENOENT.
 function sonarIsMissing(error: unknown): boolean {
-  return (error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT'
+  return (error as { code?: unknown } | null | undefined)?.code === 'ENOENT'
 }
 
 function blockedMessage(reason: string): string {
@@ -124,7 +130,7 @@ function resolveToCwd(path: string, cwd: string): string {
     normalized = homedir()
   } else if (normalized.startsWith('~/')) {
     normalized = join(homedir(), normalized.slice(2))
-  } else if (/^file:\/\//.test(normalized)) {
+  } else if (normalized.startsWith('file://')) {
     normalized = fileURLToPath(normalized)
   }
   return resolve(cwd, normalized)
@@ -137,9 +143,12 @@ function resolveReadPath(path: string, cwd: string): string {
     resolved,
     resolved.replace(/ (AM|PM)\./gi, `${NARROW_NO_BREAK_SPACE}$1.`),
     nfd,
-    resolved.replace(/'/g, CURLY_APOSTROPHE),
-    nfd.replace(/'/g, CURLY_APOSTROPHE),
+    resolved.replaceAll("'", CURLY_APOSTROPHE),
+    nfd.replaceAll("'", CURLY_APOSTROPHE),
   ]
+  // The paths below are the ones omp's read is about to open: checking them is
+  // this extension's job, so the non-literal file names are the point.
+  // eslint-disable-next-line security/detect-non-literal-fs-filename
   return candidates.find((candidate) => existsSync(candidate)) ?? resolved
 }
 
@@ -149,9 +158,11 @@ function resolveReadPath(path: string, cwd: string): string {
 // as it does in omp's read.
 function resolveScanPath(path: string, cwd: string): string {
   const full = resolveReadPath(path, cwd)
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- see resolveReadPath
   if (existsSync(full)) return full
   for (let cut = path.lastIndexOf(':'); cut > 0; cut = path.lastIndexOf(':', cut - 1)) {
     const prefix = resolveReadPath(path.slice(0, cut), cwd)
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- see resolveReadPath
     if (existsSync(prefix)) return prefix
   }
   return full
@@ -162,6 +173,7 @@ function resolveScanPath(path: string, cwd: string): string {
 // listing whenever a secret sits anywhere below.
 function isDirectory(path: string): boolean {
   try {
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- see resolveReadPath
     return statSync(path).isDirectory()
   } catch {
     return false
@@ -202,7 +214,10 @@ async function readBlockReason(
   }
 }
 
-export default function (pi: PiApi) {
+// An omp extension factory, not an ESLint rule: its one argument and the
+// objects its handlers return are what eslint-plugin takes for a rule.
+// eslint-disable-next-line eslint-plugin/prefer-object-rule, eslint-plugin/require-meta-type, eslint-plugin/prefer-message-ids, eslint-plugin/require-meta-schema
+export default function sonarSecrets(pi: PiApi) {
   pi.on('tool_call', async (event: ToolCallEvent, ctx: ExtensionContext) => {
     if (event.toolName !== 'read') return
     const path = event.input?.path

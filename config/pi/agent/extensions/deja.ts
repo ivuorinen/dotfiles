@@ -38,13 +38,14 @@ interface TextPart {
   text?: string
 }
 
+// omp hands events over as unvalidated JSON, so any array entry may be null.
 interface Message {
   role?: string
-  content?: TextPart[]
+  content?: (TextPart | null)[]
 }
 
 interface ContextEvent {
-  messages?: Message[]
+  messages?: (Message | null)[]
 }
 
 interface HookResponse {
@@ -63,7 +64,7 @@ interface ToolResultEvent {
     file_path?: string
     input?: string
   }
-  content?: TextPart[]
+  content?: (TextPart | null)[]
   details?: {
     exitCode?: number
   }
@@ -82,7 +83,10 @@ function run(args: string[], input: string, timeout = 10000): Promise<string> {
     )
     // A deja that exits before reading its input breaks the pipe. The callback
     // reports that exit, so the write error itself carries nothing new.
-    child.stdin?.on('error', () => {})
+    // eslint-disable-next-line security-node/detect-unhandled-event-errors -- as above
+    child.stdin?.on('error', () => {
+      // nothing to add: the execFile callback reports the exit
+    })
     child.stdin?.end(input)
   } catch {
     // Memory is optional: an extension that throws here takes the session with
@@ -92,16 +96,23 @@ function run(args: string[], input: string, timeout = 10000): Promise<string> {
   return promise
 }
 
-function userText(message: Message | undefined): string {
+function isText(part: TextPart | null): part is TextPart & { text: string } {
+  return part?.type === 'text' && typeof part.text === 'string'
+}
+
+function userText(message: Message | null): string {
   if (message?.role !== 'user' || !Array.isArray(message.content)) return ''
   return message.content
-    .filter((part) => part?.type === 'text' && typeof part.text === 'string')
+    .filter(isText)
     .map((part) => part.text)
     .join('\n')
     .trim()
 }
 
-export default function (pi: PiApi) {
+// An omp extension factory, not an ESLint rule: its one argument and the
+// objects its handlers return are what eslint-plugin takes for a rule.
+// eslint-disable-next-line eslint-plugin/prefer-object-rule, eslint-plugin/require-meta-type, eslint-plugin/prefer-message-ids, eslint-plugin/require-meta-schema
+export default function deja(pi: PiApi) {
   // The same prompt reaches the context event more than once in a turn, once per
   // provider request, so the pending answer is cached: a repeat waits on it rather
   // than asking again or reading the previous prompt's answer.
@@ -112,9 +123,9 @@ export default function (pi: PiApi) {
   // without the id the same block goes out on every message.
   let session = ''
   let sessionFile = ''
-  const remember = (ctx: ExtensionContext) => {
+  const remember = (ctx: ExtensionContext | null) => {
     try {
-      const manager = ctx.sessionManager
+      const manager = ctx?.sessionManager
       const id = manager?.getSessionId ? manager.getSessionId() : manager?.sessionId
       if (id) session = String(id)
       const file = manager?.getSessionFile
@@ -162,7 +173,7 @@ export default function (pi: PiApi) {
     handler: async (args: string, ctx: ExtensionContext) => {
       const query = (args || '').trim()
       if (!query) {
-        ctx.ui.notify('Usage: /deja <what you are looking for>', 'info')
+        ctx.ui.notify('Usage: /deja followed by what you are looking for', 'info')
         return
       }
       // The user is waiting on this one, so it gets a longer budget than a
@@ -203,9 +214,9 @@ export default function (pi: PiApi) {
       let digest = raw
       let receipt = ''
       try {
-        const parsed = JSON.parse(raw) as HookResponse
-        digest = parsed?.hookSpecificOutput?.additionalContext || ''
-        receipt = parsed?.systemMessage || ''
+        const parsed = JSON.parse(raw) as HookResponse | null
+        digest = parsed?.hookSpecificOutput?.additionalContext ?? ''
+        receipt = parsed?.systemMessage ?? ''
       } catch {
         // not JSON: the raw text is the digest
       }
@@ -221,19 +232,13 @@ export default function (pi: PiApi) {
     }
   })
 
-  pi.on('context', async (event: ContextEvent, ctx: ExtensionContext) => {
+  pi.on('context', async (event: ContextEvent | null, ctx: ExtensionContext | null) => {
     remember(ctx)
-    const messages = Array.isArray(event?.messages) ? event.messages : null
-    if (!messages || messages.length === 0) return
-    let at = -1
-    for (let i = messages.length - 1; i >= 0; i--) {
-      if (messages[i]?.role === 'user') {
-        at = i
-        break
-      }
-    }
-    if (at < 0) return
-    const target = messages[at]
+    const messages = event?.messages
+    if (!Array.isArray(messages) || messages.length === 0) return
+    const at = messages.findLastIndex((message) => message?.role === 'user')
+    const target = messages.at(at)
+    if (at < 0 || !target) return
     const prompt = userText(target)
     if (!prompt) return
     if (prompt !== asked) {
@@ -243,7 +248,7 @@ export default function (pi: PiApi) {
         JSON.stringify({
           prompt,
           session_id: sessionID(),
-          cwd: ctx?.cwd || process.cwd(),
+          cwd: ctx?.cwd ?? process.cwd(),
         }),
       )
     }
@@ -251,85 +256,86 @@ export default function (pi: PiApi) {
     // history actually answers the question.
     const recall = await recalled
     if (!recall) return
-    const out = messages.slice()
-    out[at] = {
-      ...target,
-      content: [{ type: 'text', text: recall }, ...(target.content ?? [])],
+    return {
+      messages: messages.with(at, {
+        ...target,
+        content: [{ type: 'text', text: recall }, ...(target.content ?? [])],
+      }),
     }
-    return { messages: out }
   })
 
   // The point of action: a command just failed, and this machine has fixed that
   // same error before. tool_result hands over the content the model is about to
   // read and takes a replacement back, so the repair arrives beside the error in
   // the same turn instead of a turn later.
-  const repaired: Record<string, Promise<string>> = {}
-  pi.on('tool_result', async (event: ToolResultEvent) => {
+  // A Map, not an object: the ids come from omp, and an object answers `in` for
+  // inherited keys such as "constructor" with a function instead of a promise.
+  const repaired = new Map<string, Promise<string>>()
+  // One deja call per tool call: omp can hand the same result over more than once,
+  // and a repeat waits on the first answer instead of asking again.
+  const ask = (id: string, args: string[], payload: Record<string, unknown>) => {
+    let answer = repaired.get(id)
+    if (!answer) {
+      answer = run(
+        args,
+        JSON.stringify({ ...payload, session_id: sessionID(), cwd: process.cwd() }),
+      )
+      repaired.set(id, answer)
+    }
+    return answer
+  }
+
+  // A file the agent just opened is the step before it changes that file,
+  // and omp has no handler that runs earlier whose return the model reads.
+  // So the file's own history goes out here: what past sessions decided about
+  // it. deja answers once per session per fact, so re-reading the same file
+  // stays quiet. An edit or a write without a read before it gets the same
+  // line, for the edits after it.
+  const fileHistory = (event: ToolResultEvent): Promise<string> | string => {
+    // omp's edit names its file only in the anchor its input opens with,
+    // "[path#HASH]".
+    const anchor = /^\s*\[([^\]#]+)#/.exec(String(event.input?.input ?? ''))
+    const path = String(event.input?.path ?? event.input?.file_path ?? anchor?.[1] ?? '')
+    if (!path) return ''
+    return ask(`file:${String(event.toolCallId ?? '')}`, ['hook-tool', '--plain'], {
+      tool_name: event.toolName,
+      tool_input: { file_path: path },
+    })
+  }
+
+  const failureRepair = (
+    event: ToolResultEvent,
+    parts: (TextPart | null)[],
+  ): Promise<string> | string => {
+    // omp's bash tool reports a non-zero exit in details.exitCode and leaves
+    // isError false: gating on isError alone stays silent on every failed build.
+    const failed =
+      event.isError === true ||
+      (typeof event.details?.exitCode === 'number' && event.details.exitCode !== 0)
+    if (!failed) return ''
+    const output = parts
+      .filter(isText)
+      .map((part) => part.text)
+      .join('\n')
+    if (!output.trim()) return ''
+    return ask(String(event.toolCallId ?? ''), ['hook-tool-after', '--plain'], {
+      tool_name: 'bash',
+      tool_response: output,
+    })
+  }
+
+  pi.on('tool_result', async (event: ToolResultEvent | null) => {
     try {
       if (!event) return
-      // A file the agent just opened is the step before it changes that file,
-      // and omp has no handler that runs earlier whose return the model reads.
-      // So the file's own history goes out here: what past sessions decided about
-      // it. deja answers once per session per fact, so re-reading the same file
-      // stays quiet. An edit or a write without a read before it gets the same
-      // line, for the edits after it.
-      if (
-        event.toolName === 'read' ||
-        event.toolName === 'edit' ||
-        event.toolName === 'write'
-      ) {
-        // omp's edit names its file only in the anchor its input opens with,
-        // "[path#HASH]".
-        const anchor = /^\s*\[([^\]#]+)#/.exec(String(event.input?.input ?? ''))
-        const path = String(
-          event.input?.path || event.input?.file_path || anchor?.[1] || '',
-        )
-        if (!path) return
-        const parts = Array.isArray(event.content) ? event.content : []
-        const id = `file:${String(event.toolCallId ?? '')}`
-        if (!(id in repaired)) {
-          repaired[id] = run(
-            ['hook-tool', '--plain'],
-            JSON.stringify({
-              tool_name: event.toolName,
-              tool_input: { file_path: path },
-              session_id: sessionID(),
-              cwd: process.cwd(),
-            }),
-          )
-        }
-        const note = await repaired[id]
-        if (!note) return
-        return { content: parts.concat([{ type: 'text', text: note }]) }
-      }
-      if (event.toolName !== 'bash') return
-      // omp's bash tool reports a non-zero exit in details.exitCode and leaves
-      // isError false: gating on isError alone stays silent on every failed build.
-      const failed =
-        event.isError === true ||
-        (typeof event.details?.exitCode === 'number' && event.details.exitCode !== 0)
-      if (!failed) return
       const parts = Array.isArray(event.content) ? event.content : []
-      const output = parts
-        .filter((part) => part?.type === 'text' && typeof part.text === 'string')
-        .map((part) => part.text)
-        .join('\n')
-      if (!output.trim()) return
-      const id = String(event.toolCallId ?? '')
-      if (!(id in repaired)) {
-        repaired[id] = run(
-          ['hook-tool-after', '--plain'],
-          JSON.stringify({
-            tool_name: 'bash',
-            tool_response: output,
-            session_id: sessionID(),
-            cwd: process.cwd(),
-          }),
-        )
+      let note = ''
+      if (['read', 'edit', 'write'].includes(event.toolName ?? '')) {
+        note = await fileHistory(event)
+      } else if (event.toolName === 'bash') {
+        note = await failureRepair(event, parts)
       }
-      const line = await repaired[id]
-      if (!line) return
-      return { content: parts.concat([{ type: 'text', text: line }]) }
+      if (!note) return
+      return { content: parts.concat([{ type: 'text', text: note }]) }
     } catch {
       // never turn a failed command into a failed session
     }

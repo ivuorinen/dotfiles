@@ -58,10 +58,11 @@ hook_deny()
 # additionalContext, so STATUS does not apply there.
 hook_report()
 {
+  local status=$1 text=$2
   if hook_is_copilot; then
-    jq -cn --arg ctx "$2" '{additionalContext: $ctx}'
+    jq -cn --arg ctx "$text" '{additionalContext: $ctx}'
     exit 0
   fi
-  printf '%s' "$2" >&2
-  exit "$1"
+  printf '%s' "$text" >&2
+  exit "$status"
 }

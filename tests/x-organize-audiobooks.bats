@@ -234,6 +234,19 @@ EOF
   assert_line --index 0 "move  $src -> $folder/$folder [B07MR6RY3T].m4b"
 }
 
+@test "x-organize-audiobooks: hands ffprobe a file: URL, so a leading - is no option" {
+  stub_ffprobe
+  src="-Cut[...] [B0TEST0001].m4b"
+  book "$src"
+  real="$(cd "$LIB" && pwd -P)"
+  cd "$LIB"
+  run --separate-stderr env STUB_TITLE="Whole Title" python3 "$SCRIPT" -n
+  assert_success
+  assert_line --index 0 -- "move  $src -> Whole Title/Whole Title [B0TEST0001].m4b"
+  run cat "$TMPDIR_TEST/ffprobe.calls"
+  assert_output -- "-v error -show_entries format_tags=title -of default=nw=1:nk=1 file:$real/$src"
+}
+
 @test "x-organize-audiobooks: reads stored titles only for truncated names" {
   stub_ffprobe
   book "01 Live.m4b" "For We Are Many [B01N17THEO].m4b"

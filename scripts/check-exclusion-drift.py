@@ -112,7 +112,9 @@ def from_megalinter() -> set[str]:
     if not path.exists():
         return set()
     lines = path.read_text(encoding="utf-8").splitlines()
-    header = re.compile(r"FILTER_REGEX_EXCLUDE\s*:\s*>?\s*")
+    # The optional ">" owns the spaces after it: two bare \s* runs around an empty
+    # ">?" split the same spaces every way, and a failed fullmatch tries them all.
+    header = re.compile(r"FILTER_REGEX_EXCLUDE\s*:\s*(?:>\s*)?")
     start = next((i for i, line in enumerate(lines) if header.fullmatch(line)), None)
     if start is None:
         return set()

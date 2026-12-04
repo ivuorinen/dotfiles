@@ -35,7 +35,8 @@ statusline="${DOTFILES/#"$HOME"/\~}/base/claude/statusline-command.sh"
 
 die()
 {
-  msgr err "$1"
+  local message=$1
+  msgr err "$message"
   exit 1
 }
 

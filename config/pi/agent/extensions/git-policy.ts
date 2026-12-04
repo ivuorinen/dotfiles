@@ -24,47 +24,50 @@ interface PiApi {
 }
 
 interface GitBan {
-  subcommands: string
+  subcommands: string[]
   flags: RegExp
   reason: string
 }
 
 const LITERAL = /'([^']*)'|"((?:[^"\\]|\\.)*)"|`([^`]*)`/g
-// What precedes a quoted string that is run as a command.
-const RUNNER =
-  /(?:\b(?:sh|bash|system|popen|Popen|run|call|check_call|check_output|exec|execSync|spawnSync)\s*\(\s*|\b(?:ba|z|da)?sh\s+-[a-z]*c[a-z]*\s+)$/
+// What precedes a quoted string that is run as a command: a call, or `sh -c`.
+// Each leading class leaves out the letter that follows it, so a failed match
+// has one way to split the flags instead of quadratically many.
+const CALL_RUNNER =
+  /\b(?:sh|bash|system|popen|Popen|run|call|check_call|check_output|exec|execSync|spawnSync)\s*\(\s*$/
+const SHELL_RUNNER = /\b(?:ba|z|da)?sh\s+-[abd-z]*c[a-z]*\s+$/
 const TEMPLATE_RUNNER = /(?:\bsh|\$)$/
-// Global options that may sit between `git` and its subcommand (-C dir, -c k=v, --x=y).
-const GIT_OPTIONS = String.raw`(?:\s+-[Cc]\s+\S+|\s+-{1,2}[\w-]+(?:=\S+)?)*`
 const NO_VERIFY_CALL =
   /\bcommit\s*\([^)]*\b(?:no_verify\s*=\s*True|noVerify\s*:\s*true)\b/
 // A trailer starts a message line, so a subject that names the trailer passes.
+// Under the m flag `^` is every line start, and the spaces before the trailer
+// exclude line breaks, so a run of blank lines is not retried from every one.
 const SESSION_REFERENCE =
-  /(?:^|\n|\\n|['"`])\s*Claude-Session:|claude\.ai\/code\/session_/
+  /(?:^|\\n|['"`])[^\S\r\n]*Claude-Session:|claude\.ai\/code\/session_/m
 const PUBLISHING_COMMAND =
   /\bgit\b[^\n]*\b(?:commit|tag|notes)\b|\bgh\s+(?:pr|issue|release)\s+(?:create|edit|comment)\b|\bcommit\s*\(/
 const MAX_NESTING = 3
 
 const GIT_BANS: GitBan[] = [
   {
-    subcommands: 'commit|push|merge|am|rebase',
+    subcommands: ['commit', 'push', 'merge', 'am', 'rebase'],
     flags: /\s--no-verify(?=[\s)]|$)/,
     reason:
       '--no-verify skips the git hooks (lint, commitlint, secret scan); let them run',
   },
   {
-    subcommands: 'commit',
-    flags: /\s-[a-zA-Z]*n[a-zA-Z]*(?=[\s)]|$)/,
+    subcommands: ['commit'],
+    flags: /\s-[a-mo-zA-Z]*n[a-zA-Z]*(?=[\s)]|$)/,
     reason: 'git commit -n skips the git hooks; let them run',
   },
   {
-    subcommands: 'add',
-    flags: /\s(?:--all|-[a-zA-Z]*A[a-zA-Z]*|\.|:\/)(?=[\s)]|$)/,
+    subcommands: ['add'],
+    flags: /\s(?:--all|-[a-zB-Z]*A[a-zA-Z]*|\.|:\/)(?=[\s)]|$)/,
     reason: 'git add -A, --all and . stage the whole tree; stage the explicit paths',
   },
   {
-    subcommands: 'commit',
-    flags: /\s(?:--all|-[a-zA-Z]*a[a-zA-Z]*)(?=[\s)]|$)/,
+    subcommands: ['commit'],
+    flags: /\s(?:--all|-[b-zA-Z]*a[a-zA-Z]*)(?=[\s)]|$)/,
     reason: 'git commit -a and --all commit every tracked change; stage explicit paths',
   },
 ]
@@ -75,7 +78,7 @@ function segments(text: string): string[] {
   let start = 0
   let quote = ''
   for (let i = 0; i < text.length; i++) {
-    const c = text[i]
+    const c = text.charAt(i)
     if (quote) {
       if (c === '\\' && quote === '"') i++
       else if (c === quote) quote = ''
@@ -96,7 +99,10 @@ function commandLiterals(segment: string): string[] {
   for (const match of segment.matchAll(LITERAL)) {
     const before = segment.slice(0, match.index)
     const template = match[3] !== undefined
-    if (template ? TEMPLATE_RUNNER.test(before) : RUNNER.test(before)) {
+    const run = template
+      ? TEMPLATE_RUNNER.test(before)
+      : CALL_RUNNER.test(before) || SHELL_RUNNER.test(before)
+    if (run) {
       found.push(match[1] ?? match[2] ?? match[3] ?? '')
     }
   }
@@ -104,40 +110,67 @@ function commandLiterals(segment: string): string[] {
 }
 
 /** The arguments after `git <subcommand>` in a segment, or undefined when it is another command. */
-function gitArguments(segment: string, subcommands: string): string | undefined {
-  const pattern = new RegExp(String.raw`\bgit${GIT_OPTIONS}\s+(?:${subcommands})\b`)
-  const match = pattern.exec(segment)
-  return match ? segment.slice(match.index + match[0].length) : undefined
-}
-
-/** Why a command text breaks a RULES.md git mandate, or undefined when it does not. */
-function violation(text: string, depth = 0): string | undefined {
-  for (const segment of segments(text)) {
-    // Quoted strings emptied, so message and pattern words never read as flags.
-    const bare = segment.replace(LITERAL, "''")
-    if (NO_VERIFY_CALL.test(bare)) {
-      return "no_verify skips the git hooks in omp's commit helper; let them run"
+function gitArguments(segment: string, subcommands: string[]): string | undefined {
+  for (const git of segment.matchAll(/\bgit(?=\s)/g)) {
+    // The global options before the subcommand (-C dir, -c k=v, --x=y) are skipped
+    // a word at a time, so no regex repeats a group of quantified tokens, and the
+    // subcommand is a whole word: `commit-tree` is never `commit`.
+    const start = git.index + git[0].length
+    const words = [...segment.slice(start).matchAll(/\S+/g)]
+    let i = 0
+    let word = words.at(i)
+    while (word?.[0].startsWith('-')) {
+      i += word[0] === '-C' || word[0] === '-c' ? 2 : 1
+      word = words.at(i)
     }
-    if (PUBLISHING_COMMAND.test(bare) && SESSION_REFERENCE.test(segment)) {
-      return 'session references (Claude-Session: trailers, claude.ai session links) never leave the machine; drop the line'
-    }
-    for (const ban of GIT_BANS) {
-      const args = gitArguments(bare, ban.subcommands)
-      if (args !== undefined && ban.flags.test(args)) return ban.reason
-    }
-    if (depth < MAX_NESTING) {
-      for (const inner of commandLiterals(segment)) {
-        const reason = violation(inner, depth + 1)
-        if (reason) return reason
-      }
+    if (word && subcommands.includes(word[0])) {
+      return segment.slice(start + word.index + word[0].length)
     }
   }
   return undefined
 }
 
-/** Registers the pre-execution check; a throwing handler makes omp block the call. */
-export default function (pi: PiApi) {
-  pi.on('tool_call', async (event: ToolCallEvent) => {
+/** Why one simple command breaks a mandate by itself, before the strings it runs are checked. */
+function directViolation(segment: string): string | undefined {
+  // Quoted strings emptied, so message and pattern words never read as flags.
+  const bare = segment.replace(LITERAL, "''")
+  if (NO_VERIFY_CALL.test(bare)) {
+    return "no_verify skips the git hooks in omp's commit helper; let them run"
+  }
+  if (PUBLISHING_COMMAND.test(bare) && SESSION_REFERENCE.test(segment)) {
+    return 'session references (Claude-Session: trailers, claude.ai session links) never leave the machine; drop the line'
+  }
+  for (const ban of GIT_BANS) {
+    const args = gitArguments(bare, ban.subcommands)
+    if (args !== undefined && ban.flags.test(args)) return ban.reason
+  }
+  return undefined
+}
+
+/** Why a command text breaks a RULES.md git mandate, or undefined when it does not. */
+function violation(text: string, depth = 0): string | undefined {
+  for (const segment of segments(text)) {
+    const reason = directViolation(segment)
+    if (reason) return reason
+    if (depth >= MAX_NESTING) continue
+    for (const inner of commandLiterals(segment)) {
+      const nested = violation(inner, depth + 1)
+      if (nested) return nested
+    }
+  }
+  return undefined
+}
+
+/**
+ * Registers the pre-execution check; a throwing handler makes omp block the call.
+ * The handler is synchronous: omp awaits whatever a handler returns, and a
+ * Promise around an answer computed in place only costs a microtask per call.
+ * eslint-plugin takes the factory's one argument and the object its handler
+ * returns for an ESLint rule.
+ */
+// eslint-disable-next-line eslint-plugin/prefer-object-rule, eslint-plugin/require-meta-type, eslint-plugin/prefer-message-ids, eslint-plugin/require-meta-schema
+export default function gitPolicy(pi: PiApi) {
+  pi.on('tool_call', (event: ToolCallEvent) => {
     const input = event.input ?? {}
     const commands = Array.isArray(input.commands) ? input.commands : []
     for (const text of [input.command, input.code, ...commands]) {

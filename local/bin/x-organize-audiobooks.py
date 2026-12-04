@@ -46,10 +46,26 @@ def candidates(root: Path) -> list[str]:
 
 
 def stored_title(path: Path) -> str:
-    """The title tag stored in the file, read with ffprobe."""
+    """The title tag stored in the file, read with ffprobe.
+
+    ffprobe gets a file: URL with an absolute path. A bare name that starts with
+    "-" reads as an option, and one shaped like an FFmpeg protocol ("concat:a|b")
+    reads as that protocol, so either would skip a readable book or read another.
+    NOSONAR: S8705 stays on the call because Sonar does not see that the prefix
+    neutralises both.
+    """
     try:
-        result = subprocess.run(  # nosec B603 B607
-            ["ffprobe", "-v", "error", "-show_entries", "format_tags=title", "-of", "default=nw=1:nk=1", str(path)],
+        result = subprocess.run(  # NOSONAR # nosec B603 B607
+            [
+                "ffprobe",
+                "-v",
+                "error",
+                "-show_entries",
+                "format_tags=title",
+                "-of",
+                "default=nw=1:nk=1",
+                f"file:{path.resolve()}",
+            ],
             capture_output=True,
             encoding="utf-8",
             errors="replace",
@@ -89,10 +105,15 @@ def new_names(path: Path) -> tuple[str, str]:
 
 
 def check_length(root: Path, folder: str, filename: str) -> None:
-    """Skip a file whose new names exceed this volume's limits, counted in bytes."""
-    name_max = os.pathconf(root, "PC_NAME_MAX")
+    """Skip a file whose new names exceed this volume's limits, counted in bytes.
+
+    NOSONAR: S8707 reads the CLI's dir as path traversal. Acting on the folder
+    the user named is the tool's contract, and new_names strips separators and
+    refuses "", "." and "..", so no target leaves root. The same holds in move.
+    """
+    name_max = os.pathconf(root, "PC_NAME_MAX")  # NOSONAR
     # PATH_MAX counts the terminating NUL, so the longest usable path is one byte shorter.
-    path_max = os.pathconf(root, "PC_PATH_MAX") - 1
+    path_max = os.pathconf(root, "PC_PATH_MAX") - 1  # NOSONAR
     for kind, name, limit in (
         ("folder name", folder, name_max),
         ("file name", filename, name_max),
@@ -129,16 +150,16 @@ def move(root: Path, src: str, folder: str, filename: str) -> None:
     directory = root / folder
     created = not directory.is_dir()
     if created:
-        directory.mkdir()
+        directory.mkdir()  # NOSONAR(S8707)
     try:
-        os.link(root / src, directory / filename)
+        os.link(root / src, directory / filename)  # NOSONAR
     except OSError:
         if created:
             with contextlib.suppress(OSError):
-                directory.rmdir()
+                directory.rmdir()  # NOSONAR
         raise
     try:
-        os.unlink(root / src)
+        os.unlink(root / src)  # NOSONAR
     except OSError as e:
         raise OSError(e.errno, f"{e.strerror}; the book is now under both names") from e
 

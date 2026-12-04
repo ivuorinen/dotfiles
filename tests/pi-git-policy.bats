@@ -63,8 +63,28 @@ decide()
   assert_output "blocked"
 }
 
+@test "git-policy: skips a global option's value, and commit-tree is not commit" {
+  run decide command 'git -c core.hooksPath=x commit -n -m wip'
+  assert_output "blocked"
+  run decide command 'git -C commit push --no-verify'
+  assert_output "blocked"
+  run decide command 'git commit-tree -n HEAD^{tree}'
+  assert_output "allowed"
+}
+
 @test "git-policy: blocks git commit -am" {
   run decide command 'git commit -am "msg"'
+  assert_output "blocked"
+}
+
+@test "git-policy: blocks a bundled flag whose banned letter is not first" {
+  run decide command 'git commit -vn -m x'
+  assert_output "blocked"
+  run decide command 'git add -uA'
+  assert_output "blocked"
+  run decide command 'git commit -va -m x'
+  assert_output "blocked"
+  run decide command "bash -ec 'git add -A'"
   assert_output "blocked"
 }
 
