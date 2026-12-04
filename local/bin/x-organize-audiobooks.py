@@ -46,10 +46,26 @@ def candidates(root: Path) -> list[str]:
 
 
 def stored_title(path: Path) -> str:
-    """The title tag stored in the file, read with ffprobe."""
+    """The title tag stored in the file, read with ffprobe.
+
+    ffprobe gets a file: URL with an absolute path. A bare name that starts with
+    "-" reads as an option, and one shaped like an FFmpeg protocol ("concat:a|b")
+    reads as that protocol, so either would skip a readable book or read another.
+    NOSONAR: S8705 stays on the call because Sonar does not see that the prefix
+    neutralises both.
+    """
     try:
-        result = subprocess.run(  # nosec B603 B607
-            ["ffprobe", "-v", "error", "-show_entries", "format_tags=title", "-of", "default=nw=1:nk=1", str(path)],
+        result = subprocess.run(  # NOSONAR # nosec B603 B607
+            [
+                "ffprobe",
+                "-v",
+                "error",
+                "-show_entries",
+                "format_tags=title",
+                "-of",
+                "default=nw=1:nk=1",
+                f"file:{path.resolve()}",
+            ],
             capture_output=True,
             encoding="utf-8",
             errors="replace",
