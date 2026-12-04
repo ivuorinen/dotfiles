@@ -252,7 +252,7 @@ zizmor = "1.31.1"
 # System monitoring & misc utilities
 bottom = "0.15.0"
 cheat = "5.1.0"
-"github:binwiederhier/ntfy" = "2.37.2"
+"github:binwiederhier/ntfy" = "2.38.3"
 rclone = "1.76.0"
 jactionlint = "latest"
 
