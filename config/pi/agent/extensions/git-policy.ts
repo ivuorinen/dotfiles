@@ -30,17 +30,22 @@ interface GitBan {
 }
 
 const LITERAL = /'([^']*)'|"((?:[^"\\]|\\.)*)"|`([^`]*)`/g
-// What precedes a quoted string that is run as a command.
-const RUNNER =
-  /(?:\b(?:sh|bash|system|popen|Popen|run|call|check_call|check_output|exec|execSync|spawnSync)\s*\(\s*|\b(?:ba|z|da)?sh\s+-[a-z]*c[a-z]*\s+)$/
+// What precedes a quoted string that is run as a command: a call, or `sh -c`.
+// Each leading class leaves out the letter that follows it, so a failed match
+// has one way to split the flags instead of quadratically many.
+const CALL_RUNNER =
+  /\b(?:sh|bash|system|popen|Popen|run|call|check_call|check_output|exec|execSync|spawnSync)\s*\(\s*$/
+const SHELL_RUNNER = /\b(?:ba|z|da)?sh\s+-[abd-z]*c[a-z]*\s+$/
 const TEMPLATE_RUNNER = /(?:\bsh|\$)$/
 // Global options that may sit between `git` and its subcommand (-C dir, -c k=v, --x=y).
 const GIT_OPTIONS = String.raw`(?:\s+-[Cc]\s+\S+|\s+-{1,2}[\w-]+(?:=\S+)?)*`
 const NO_VERIFY_CALL =
   /\bcommit\s*\([^)]*\b(?:no_verify\s*=\s*True|noVerify\s*:\s*true)\b/
 // A trailer starts a message line, so a subject that names the trailer passes.
+// Under the m flag `^` is every line start, and the spaces before the trailer
+// exclude line breaks, so a run of blank lines is not retried from every one.
 const SESSION_REFERENCE =
-  /(?:^|\n|\\n|['"`])\s*Claude-Session:|claude\.ai\/code\/session_/
+  /(?:^|\\n|['"`])[^\S\r\n]*Claude-Session:|claude\.ai\/code\/session_/m
 const PUBLISHING_COMMAND =
   /\bgit\b[^\n]*\b(?:commit|tag|notes)\b|\bgh\s+(?:pr|issue|release)\s+(?:create|edit|comment)\b|\bcommit\s*\(/
 const MAX_NESTING = 3
@@ -54,17 +59,17 @@ const GIT_BANS: GitBan[] = [
   },
   {
     subcommands: 'commit',
-    flags: /\s-[a-zA-Z]*n[a-zA-Z]*(?=[\s)]|$)/,
+    flags: /\s-[a-mo-zA-Z]*n[a-zA-Z]*(?=[\s)]|$)/,
     reason: 'git commit -n skips the git hooks; let them run',
   },
   {
     subcommands: 'add',
-    flags: /\s(?:--all|-[a-zA-Z]*A[a-zA-Z]*|\.|:\/)(?=[\s)]|$)/,
+    flags: /\s(?:--all|-[a-zB-Z]*A[a-zA-Z]*|\.|:\/)(?=[\s)]|$)/,
     reason: 'git add -A, --all and . stage the whole tree; stage the explicit paths',
   },
   {
     subcommands: 'commit',
-    flags: /\s(?:--all|-[a-zA-Z]*a[a-zA-Z]*)(?=[\s)]|$)/,
+    flags: /\s(?:--all|-[b-zA-Z]*a[a-zA-Z]*)(?=[\s)]|$)/,
     reason: 'git commit -a and --all commit every tracked change; stage explicit paths',
   },
 ]
@@ -96,7 +101,10 @@ function commandLiterals(segment: string): string[] {
   for (const match of segment.matchAll(LITERAL)) {
     const before = segment.slice(0, match.index)
     const template = match[3] !== undefined
-    if (template ? TEMPLATE_RUNNER.test(before) : RUNNER.test(before)) {
+    const run = template
+      ? TEMPLATE_RUNNER.test(before)
+      : CALL_RUNNER.test(before) || SHELL_RUNNER.test(before)
+    if (run) {
       found.push(match[1] ?? match[2] ?? match[3] ?? '')
     }
   }

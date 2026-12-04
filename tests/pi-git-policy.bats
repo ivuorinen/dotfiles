@@ -68,6 +68,17 @@ decide()
   assert_output "blocked"
 }
 
+@test "git-policy: blocks a bundled flag whose banned letter is not first" {
+  run decide command 'git commit -vn -m x'
+  assert_output "blocked"
+  run decide command 'git add -uA'
+  assert_output "blocked"
+  run decide command 'git commit -va -m x'
+  assert_output "blocked"
+  run decide command "bash -ec 'git add -A'"
+  assert_output "blocked"
+}
+
 @test "git-policy: blocks a banned command chained or in a substitution" {
   run decide command 'git status && git add -A'
   assert_output "blocked"
