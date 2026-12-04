@@ -131,6 +131,11 @@ local/man/man1/*.1
 # exceed biome's 1 MiB limit and are machine-generated — never track.
 graphify-out/
 
+# codacy-analysis writes its tool configs here on every run. .codacy/.gitignore
+# already hides it from git, but prettier, editorconfig-checker and biome read
+# only this root file, so without it the next `mise run lint` checks them.
+.codacy/generated/
+
 # Allow .claude directory (overrides global **/.claude/* ignore)
 !.claude/
 !.claude/**
