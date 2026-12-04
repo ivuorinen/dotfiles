@@ -76,8 +76,11 @@ interface Decision {
 
 function runHook<T>(subcommand: string, payload: unknown): Promise<T> {
   const { promise, resolve: done, reject } = Promise.withResolvers<T>()
+  // NOSONAR: S4036. `sonar` is found on PATH on purpose. Its mise install path
+  // is versioned, a machine without it must keep working (see the header), and
+  // whoever can write a PATH directory already runs code as this user.
   const child = execFile(
-    'sonar',
+    'sonar', // NOSONAR
     ['hook', ...subcommand.split(' ')],
     { timeout: HOOK_TIMEOUT_MS },
     (error, stdout) => {
