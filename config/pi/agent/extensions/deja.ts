@@ -263,17 +263,21 @@ export default function deja(pi: PiApi) {
   // same error before. tool_result hands over the content the model is about to
   // read and takes a replacement back, so the repair arrives beside the error in
   // the same turn instead of a turn later.
-  const repaired: Record<string, Promise<string>> = {}
+  // A Map, not an object: the ids come from omp, and an object answers `in` for
+  // inherited keys such as "constructor" with a function instead of a promise.
+  const repaired = new Map<string, Promise<string>>()
   // One deja call per tool call: omp can hand the same result over more than once,
   // and a repeat waits on the first answer instead of asking again.
   const ask = (id: string, args: string[], payload: Record<string, unknown>) => {
-    if (!(id in repaired)) {
-      repaired[id] = run(
+    let answer = repaired.get(id)
+    if (!answer) {
+      answer = run(
         args,
         JSON.stringify({ ...payload, session_id: sessionID(), cwd: process.cwd() }),
       )
+      repaired.set(id, answer)
     }
-    return repaired[id]
+    return answer
   }
 
   // A file the agent just opened is the step before it changes that file,
@@ -286,7 +290,7 @@ export default function deja(pi: PiApi) {
     // omp's edit names its file only in the anchor its input opens with,
     // "[path#HASH]".
     const anchor = /^\s*\[([^\]#]+)#/.exec(String(event.input?.input ?? ''))
-    const path = String(event.input?.path || event.input?.file_path || anchor?.[1] || '')
+    const path = String(event.input?.path ?? event.input?.file_path ?? anchor?.[1] ?? '')
     if (!path) return ''
     return ask(`file:${String(event.toolCallId ?? '')}`, ['hook-tool', '--plain'], {
       tool_name: event.toolName,
