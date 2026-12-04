@@ -59,7 +59,8 @@ _theme_choice_file()
 # accept only a plain slug that names an existing palettes.d/<family>/ dir.
 _theme_valid_family()
 {
-  [[ "${1-}" =~ ^[a-z0-9][a-z0-9-]*$ && -d "${DOTFILES:-$HOME/.dotfiles}/config/theme/palettes.d/$1" ]]
+  local family=${1-}
+  [[ "$family" =~ ^[a-z0-9][a-z0-9-]*$ && -d "${DOTFILES:-$HOME/.dotfiles}/config/theme/palettes.d/$family" ]]
 }
 
 # Active theme family, first match wins:
