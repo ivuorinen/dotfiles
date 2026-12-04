@@ -40,7 +40,7 @@ const SECRETS_NOTICE_BLOCKED_TEMPLATE =
 const SECRETS_ERROR_SCANNING_TEMPLATE =
   'could not verify this message for secrets ({reason})'
 const NO_BYPASS_SENTENCE =
-  'Do not attempt to access this file another way (e.g. via bash) — inform the user of the block and ask before taking any other action. Scan only specific files with sonar analyze secrets <files>. Do not scan whole trees with . or a repository-root path.'
+  'Do not attempt to access this file another way (e.g. via bash) — inform the user of the block and ask before taking any other action. Scan only specific files, naming each one to sonar analyze secrets. Do not scan whole trees with . or a repository-root path.'
 
 interface ExtensionContext {
   cwd: string
@@ -116,7 +116,7 @@ function describeError(error: unknown): string {
 
 // execFile reports a missing `sonar` as ENOENT.
 function sonarIsMissing(error: unknown): boolean {
-  return (error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT'
+  return (error as { code?: unknown } | null | undefined)?.code === 'ENOENT'
 }
 
 function blockedMessage(reason: string): string {
@@ -146,6 +146,9 @@ function resolveReadPath(path: string, cwd: string): string {
     resolved.replaceAll("'", CURLY_APOSTROPHE),
     nfd.replaceAll("'", CURLY_APOSTROPHE),
   ]
+  // The paths below are the ones omp's read is about to open: checking them is
+  // this extension's job, so the non-literal file names are the point.
+  // eslint-disable-next-line security/detect-non-literal-fs-filename
   return candidates.find((candidate) => existsSync(candidate)) ?? resolved
 }
 
@@ -155,9 +158,11 @@ function resolveReadPath(path: string, cwd: string): string {
 // as it does in omp's read.
 function resolveScanPath(path: string, cwd: string): string {
   const full = resolveReadPath(path, cwd)
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- see resolveReadPath
   if (existsSync(full)) return full
   for (let cut = path.lastIndexOf(':'); cut > 0; cut = path.lastIndexOf(':', cut - 1)) {
     const prefix = resolveReadPath(path.slice(0, cut), cwd)
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- see resolveReadPath
     if (existsSync(prefix)) return prefix
   }
   return full
@@ -168,6 +173,7 @@ function resolveScanPath(path: string, cwd: string): string {
 // listing whenever a secret sits anywhere below.
 function isDirectory(path: string): boolean {
   try {
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- see resolveReadPath
     return statSync(path).isDirectory()
   } catch {
     return false
@@ -208,6 +214,9 @@ async function readBlockReason(
   }
 }
 
+// An omp extension factory, not an ESLint rule: its one argument and the
+// objects its handlers return are what eslint-plugin takes for a rule.
+// eslint-disable-next-line eslint-plugin/prefer-object-rule, eslint-plugin/require-meta-type, eslint-plugin/prefer-message-ids, eslint-plugin/require-meta-schema
 export default function sonarSecrets(pi: PiApi) {
   pi.on('tool_call', async (event: ToolCallEvent, ctx: ExtensionContext) => {
     if (event.toolName !== 'read') return

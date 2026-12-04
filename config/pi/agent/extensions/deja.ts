@@ -38,13 +38,14 @@ interface TextPart {
   text?: string
 }
 
+// omp hands events over as unvalidated JSON, so any array entry may be null.
 interface Message {
   role?: string
-  content?: TextPart[]
+  content?: (TextPart | null)[]
 }
 
 interface ContextEvent {
-  messages?: Message[]
+  messages?: (Message | null)[]
 }
 
 interface HookResponse {
@@ -63,7 +64,7 @@ interface ToolResultEvent {
     file_path?: string
     input?: string
   }
-  content?: TextPart[]
+  content?: (TextPart | null)[]
   details?: {
     exitCode?: number
   }
@@ -82,7 +83,10 @@ function run(args: string[], input: string, timeout = 10000): Promise<string> {
     )
     // A deja that exits before reading its input breaks the pipe. The callback
     // reports that exit, so the write error itself carries nothing new.
-    child.stdin?.on('error', () => {})
+    // eslint-disable-next-line security-node/detect-unhandled-event-errors -- as above
+    child.stdin?.on('error', () => {
+      // nothing to add: the execFile callback reports the exit
+    })
     child.stdin?.end(input)
   } catch {
     // Memory is optional: an extension that throws here takes the session with
@@ -92,15 +96,22 @@ function run(args: string[], input: string, timeout = 10000): Promise<string> {
   return promise
 }
 
-function userText(message: Message | undefined): string {
+function isText(part: TextPart | null): part is TextPart & { text: string } {
+  return part?.type === 'text' && typeof part.text === 'string'
+}
+
+function userText(message: Message | null): string {
   if (message?.role !== 'user' || !Array.isArray(message.content)) return ''
   return message.content
-    .filter((part) => part?.type === 'text' && typeof part.text === 'string')
+    .filter(isText)
     .map((part) => part.text)
     .join('\n')
     .trim()
 }
 
+// An omp extension factory, not an ESLint rule: its one argument and the
+// objects its handlers return are what eslint-plugin takes for a rule.
+// eslint-disable-next-line eslint-plugin/prefer-object-rule, eslint-plugin/require-meta-type, eslint-plugin/prefer-message-ids, eslint-plugin/require-meta-schema
 export default function deja(pi: PiApi) {
   // The same prompt reaches the context event more than once in a turn, once per
   // provider request, so the pending answer is cached: a repeat waits on it rather
@@ -112,9 +123,9 @@ export default function deja(pi: PiApi) {
   // without the id the same block goes out on every message.
   let session = ''
   let sessionFile = ''
-  const remember = (ctx: ExtensionContext) => {
+  const remember = (ctx: ExtensionContext | null) => {
     try {
-      const manager = ctx.sessionManager
+      const manager = ctx?.sessionManager
       const id = manager?.getSessionId ? manager.getSessionId() : manager?.sessionId
       if (id) session = String(id)
       const file = manager?.getSessionFile
@@ -162,7 +173,7 @@ export default function deja(pi: PiApi) {
     handler: async (args: string, ctx: ExtensionContext) => {
       const query = (args || '').trim()
       if (!query) {
-        ctx.ui.notify('Usage: /deja <what you are looking for>', 'info')
+        ctx.ui.notify('Usage: /deja followed by what you are looking for', 'info')
         return
       }
       // The user is waiting on this one, so it gets a longer budget than a
@@ -203,9 +214,9 @@ export default function deja(pi: PiApi) {
       let digest = raw
       let receipt = ''
       try {
-        const parsed = JSON.parse(raw) as HookResponse
-        digest = parsed?.hookSpecificOutput?.additionalContext || ''
-        receipt = parsed?.systemMessage || ''
+        const parsed = JSON.parse(raw) as HookResponse | null
+        digest = parsed?.hookSpecificOutput?.additionalContext ?? ''
+        receipt = parsed?.systemMessage ?? ''
       } catch {
         // not JSON: the raw text is the digest
       }
@@ -221,19 +232,13 @@ export default function deja(pi: PiApi) {
     }
   })
 
-  pi.on('context', async (event: ContextEvent, ctx: ExtensionContext) => {
+  pi.on('context', async (event: ContextEvent | null, ctx: ExtensionContext | null) => {
     remember(ctx)
-    const messages = Array.isArray(event?.messages) ? event.messages : null
-    if (!messages || messages.length === 0) return
-    let at = -1
-    for (let i = messages.length - 1; i >= 0; i--) {
-      if (messages[i]?.role === 'user') {
-        at = i
-        break
-      }
-    }
-    if (at < 0) return
-    const target = messages[at]
+    const messages = event?.messages
+    if (!Array.isArray(messages) || messages.length === 0) return
+    const at = messages.findLastIndex((message) => message?.role === 'user')
+    const target = messages.at(at)
+    if (at < 0 || !target) return
     const prompt = userText(target)
     if (!prompt) return
     if (prompt !== asked) {
@@ -243,7 +248,7 @@ export default function deja(pi: PiApi) {
         JSON.stringify({
           prompt,
           session_id: sessionID(),
-          cwd: ctx?.cwd || process.cwd(),
+          cwd: ctx?.cwd ?? process.cwd(),
         }),
       )
     }
@@ -251,12 +256,12 @@ export default function deja(pi: PiApi) {
     // history actually answers the question.
     const recall = await recalled
     if (!recall) return
-    const out = messages.slice()
-    out[at] = {
-      ...target,
-      content: [{ type: 'text', text: recall }, ...(target.content ?? [])],
+    return {
+      messages: messages.with(at, {
+        ...target,
+        content: [{ type: 'text', text: recall }, ...(target.content ?? [])],
+      }),
     }
-    return { messages: out }
   })
 
   // The point of action: a command just failed, and this machine has fixed that
@@ -300,7 +305,7 @@ export default function deja(pi: PiApi) {
 
   const failureRepair = (
     event: ToolResultEvent,
-    parts: TextPart[],
+    parts: (TextPart | null)[],
   ): Promise<string> | string => {
     // omp's bash tool reports a non-zero exit in details.exitCode and leaves
     // isError false: gating on isError alone stays silent on every failed build.
@@ -309,7 +314,7 @@ export default function deja(pi: PiApi) {
       (typeof event.details?.exitCode === 'number' && event.details.exitCode !== 0)
     if (!failed) return ''
     const output = parts
-      .filter((part) => part?.type === 'text' && typeof part.text === 'string')
+      .filter(isText)
       .map((part) => part.text)
       .join('\n')
     if (!output.trim()) return ''
@@ -319,7 +324,7 @@ export default function deja(pi: PiApi) {
     })
   }
 
-  pi.on('tool_result', async (event: ToolResultEvent) => {
+  pi.on('tool_result', async (event: ToolResultEvent | null) => {
     try {
       if (!event) return
       const parts = Array.isArray(event.content) ? event.content : []

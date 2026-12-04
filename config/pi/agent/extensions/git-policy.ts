@@ -78,7 +78,7 @@ function segments(text: string): string[] {
   let start = 0
   let quote = ''
   for (let i = 0; i < text.length; i++) {
-    const c = text[i]
+    const c = text.charAt(i)
     if (quote) {
       if (c === '\\' && quote === '"') i++
       else if (c === quote) quote = ''
@@ -165,7 +165,10 @@ function violation(text: string, depth = 0): string | undefined {
  * Registers the pre-execution check; a throwing handler makes omp block the call.
  * The handler is synchronous: omp awaits whatever a handler returns, and a
  * Promise around an answer computed in place only costs a microtask per call.
+ * eslint-plugin takes the factory's one argument and the object its handler
+ * returns for an ESLint rule.
  */
+// eslint-disable-next-line eslint-plugin/prefer-object-rule, eslint-plugin/require-meta-type, eslint-plugin/prefer-message-ids, eslint-plugin/require-meta-schema
 export default function gitPolicy(pi: PiApi) {
   pi.on('tool_call', (event: ToolCallEvent) => {
     const input = event.input ?? {}
