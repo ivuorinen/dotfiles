@@ -28,6 +28,7 @@ import { existsSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { inspect } from 'node:util'
 
 // omp gives a handler 30 seconds, so a scan that hangs reports itself first.
 const HOOK_TIMEOUT_MS = 25000
@@ -107,8 +108,10 @@ async function runDecisionHook(subcommand: string, payload: unknown): Promise<De
   return answer as Decision
 }
 
+// inspect, not String: a rejection with a plain object would otherwise put
+// "[object Object]" in the reason the user reads.
 function describeError(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
+  return error instanceof Error ? error.message : inspect(error)
 }
 
 // execFile reports a missing `sonar` as ENOENT.
@@ -127,7 +130,7 @@ function resolveToCwd(path: string, cwd: string): string {
     normalized = homedir()
   } else if (normalized.startsWith('~/')) {
     normalized = join(homedir(), normalized.slice(2))
-  } else if (/^file:\/\//.test(normalized)) {
+  } else if (normalized.startsWith('file://')) {
     normalized = fileURLToPath(normalized)
   }
   return resolve(cwd, normalized)
@@ -140,8 +143,8 @@ function resolveReadPath(path: string, cwd: string): string {
     resolved,
     resolved.replace(/ (AM|PM)\./gi, `${NARROW_NO_BREAK_SPACE}$1.`),
     nfd,
-    resolved.replace(/'/g, CURLY_APOSTROPHE),
-    nfd.replace(/'/g, CURLY_APOSTROPHE),
+    resolved.replaceAll("'", CURLY_APOSTROPHE),
+    nfd.replaceAll("'", CURLY_APOSTROPHE),
   ]
   return candidates.find((candidate) => existsSync(candidate)) ?? resolved
 }
@@ -205,7 +208,7 @@ async function readBlockReason(
   }
 }
 
-export default function (pi: PiApi) {
+export default function sonarSecrets(pi: PiApi) {
   pi.on('tool_call', async (event: ToolCallEvent, ctx: ExtensionContext) => {
     if (event.toolName !== 'read') return
     const path = event.input?.path
