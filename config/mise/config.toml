@@ -130,7 +130,7 @@ difftastic = "0.72.0"
 github-cli = "2.106.0"
 "npm:github-release-notes" = "0.17.3"
 gitui = "0.28.1"
-lazygit = "0.66.3"
+lazygit = "0.67.0"
 "github:o2sh/onefetch" = "3.2.0"
 "github:max-sixty/worktrunk" = "0.81.0"
 
