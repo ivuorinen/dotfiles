@@ -136,7 +136,7 @@ lazygit = "0.66.3"
 
 # Editors & language servers
 "npm:fish-lsp" = "1.1.5"
-neovim = "0.12.6"
+neovim = "0.12.7"
 "npm:neovim" = "5.5.0"   # Node.js client for Neovim's RPC API (required by plugins)
 # mise installs a pipx tool as <version>~uv~<hash>, and finds an exact pin
 # there only through the dependency graph the global lockfile records.
