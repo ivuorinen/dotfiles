@@ -12,7 +12,6 @@ git submodule add --name cheat-community \
 git submodule add --name cheat-tldr \
   -f https://github.com/ivuorinen/cheatsheet-tldr.git config/cheat/cheatsheets/tldr
 git submodule add --name antidote \
-  --depth 1 \
   -f https://github.com/mattmc3/antidote.git tools/antidote
 
 # Takes submodules and sets them to ignore all changes
@@ -20,9 +19,6 @@ for MODULE in $(git config --file .gitmodules --get-regexp path | awk '{ print $
   echo "Ignoring submodule changes for submodule.${MODULE}..."
   git config "submodule.${MODULE}.ignore" "dirty"
 done
-
-# Mark certain repositories shallow
-git config -f .gitmodules submodule.antidote.shallow true
 
 # Log a message using msgr if available, else echo
 _log()
