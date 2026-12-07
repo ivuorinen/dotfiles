@@ -132,7 +132,7 @@ github-cli = "2.106.0"
 gitui = "0.28.1"
 lazygit = "0.66.3"
 "github:o2sh/onefetch" = "3.2.0"
-"github:max-sixty/worktrunk" = "0.81.0"
+"github:max-sixty/worktrunk" = "0.83.0"
 
 # Editors & language servers
 "npm:fish-lsp" = "1.1.5"
