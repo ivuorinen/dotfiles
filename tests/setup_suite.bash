@@ -45,6 +45,21 @@ setup_suite()
     export UV_CACHE_DIR
   fi
 
+  # "Already on PATH" has to hold without the shims. A shim runs mise, and
+  # under a test's moved HOME mise finds neither its trust records (every
+  # config, the repo's included, is "not trusted") nor its installs (it
+  # downloads the tool again). So the active tools' own bin directories go
+  # first and the shims dir is dropped; a command no mise tool provides, such
+  # as git, then resolves to the system copy the shim would have run.
+  local bins dir path=""
+  local -a dirs
+  bins="$(mise -C "$root" bin-paths 2> /dev/null | paste -sd : -)"
+  IFS=: read -ra dirs <<< "$PATH"
+  for dir in "${dirs[@]}"; do
+    [[ $dir == */mise/shims ]] || path="${path:+$path:}$dir"
+  done
+  export PATH="${bins:+$bins:}$path"
+
   # git exports these to its hooks: the pre-push run, and the pre-commit run
   # of a commit that uses a temporary index (`git commit <path>`, `git-hunk
   # commit`). Left set, they point every git call in a test at the outer
