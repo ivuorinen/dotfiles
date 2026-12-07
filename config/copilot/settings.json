@@ -10,7 +10,10 @@
     "https://github.com",
     "https://developer.chrome.com",
     "https://xunit.net",
-    "https://api.github.com"
+    "https://api.github.com",
+    "http://localhost:5009",
+    "https://playwright.dev",
+    "https://docs.docker.com"
   ],
   "theme": "default",
   "statusLine": {
