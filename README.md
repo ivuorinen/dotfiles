@@ -119,9 +119,9 @@ To pick up submodule updates later, pull the pins the workflow committed:
 git pull && git submodule update --init --recursive
 ```
 
-`add-submodules.sh` declares every submodule and removes stale ones; `./install`
-runs it on each full install. Submodules are automatically updated to their
-newest release tag by the
+`add-submodules.sh` syncs submodule URLs and removes stale submodules; `./install`
+runs it on each full install, then checks out every submodule at its pinned commit.
+Submodules are automatically updated to their newest release tag by the
 [update-submodules.yml](.github/workflows/update-submodules.yml) workflow.
 
 ## Testing

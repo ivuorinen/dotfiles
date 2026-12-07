@@ -3,12 +3,12 @@
 # this file (dotbot -c with several files), so their defaults and links
 # apply here too.
 - shell:
-    # Add Git submodules and remove old ones. A non-zero exit here
+    # Sync submodule URLs and remove old submodules. A non-zero exit here
     # leaves the tree in a half-installed state — fail loudly so the
     # subsequent `git submodule update` is not run against a broken
     # state.
     - bash add-submodules.sh
-    # Update submodules recursively
+    # Check out every submodule at the commit main pins
     - git submodule update --init --recursive --force
 
 - shell:

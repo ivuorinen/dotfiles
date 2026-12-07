@@ -1,24 +1,11 @@
 #!/usr/bin/env bash
 
+# .gitmodules declares the submodules and main pins their commits; ./install
+# checks those out with `git submodule update`. Never `git submodule add -f`
+# an existing submodule here: it stages the current checkout, or upstream
+# HEAD on a fresh clone, and the update then follows that instead of the
+# pin the update-submodules workflow set.
 git submodule sync --recursive
-
-# dotbot
-git submodule add --name dotbot \
-  -f https://github.com/anishathalye/dotbot.git tools/dotbot
-
-# other repos
-git submodule add --name cheat-community \
-  -f https://github.com/cheat/cheatsheets.git config/cheat/cheatsheets/community
-git submodule add --name cheat-tldr \
-  -f https://github.com/ivuorinen/cheatsheet-tldr.git config/cheat/cheatsheets/tldr
-git submodule add --name antidote \
-  -f https://github.com/mattmc3/antidote.git tools/antidote
-
-# Takes submodules and sets them to ignore all changes
-for MODULE in $(git config --file .gitmodules --get-regexp path | awk '{ print $2 }'); do
-  echo "Ignoring submodule changes for submodule.${MODULE}..."
-  git config "submodule.${MODULE}.ignore" "dirty"
-done
 
 # Log a message using msgr if available, else echo
 _log()
