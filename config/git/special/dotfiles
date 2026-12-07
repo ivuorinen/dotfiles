@@ -1,3 +1,7 @@
 # vim: ft=gitconfig ai noexpandtab
-[submodule]
-	recurse = false
+# Loaded only in the dotfiles repo, by the includeIf in config/git/shared.
+# Nothing is overridden now: the global submodule.recurse = true applies, so
+# `git pull` moves the submodule checkouts to the pins main records. Kept as
+# the example of a per-repo override.
+#[submodule]
+#	recurse = false
