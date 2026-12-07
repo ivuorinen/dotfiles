@@ -45,6 +45,13 @@ tmux_key_tables()
 # it (`\"`), so the key is normalised (one leading backslash stripped)
 # before lookup and for display.
 #
+# Two tmux 3.7c quirks shape the calls. `-N` prints the prefix key before
+# every key in every table ("C-Space Escape  Enter copy mode"), so `-P ''`
+# drops it. `list-keys -T` prints nothing for a table holding exactly one
+# binding (tmux-suspend's `suspended`), so the bindings come from the full
+# listing, filtered by table here. Such a table's note is lost the same way
+# and its binding shows the command instead.
+#
 # Mouse / wheel / click events (MouseDown*, WheelUp*, DoubleClick*, …) are
 # dropped — they are not useful in a key reference.
 format_table_bindings()
@@ -54,7 +61,7 @@ format_table_bindings()
   # never empty: an empty first file would make `NR == FNR` stay true for
   # the second file too (a classic awk pitfall), and tables with no notes
   # (root, copy-mode, …) would render nothing.
-  awk '
+  awk -v table="$table" '
     # Pass 1: notes from `list-keys -N` — "<key> <note...>".
     NR == FNR {
       if ($0 == "__NOTES__") next
@@ -70,7 +77,10 @@ format_table_bindings()
       i = 1
       if ($i == "bind-key") i++
       if ($i == "-r" || $i == "-n") i++
-      if ($i == "-T") i += 2
+      if ($i == "-T") {
+        if ($(i + 1) != table) next
+        i += 2
+      }
       key = $i
       i++
       cmd = ""
@@ -83,8 +93,8 @@ format_table_bindings()
     }
   ' <(
     printf '__NOTES__\n'
-    tmux list-keys -N -T "$table" 2> /dev/null
-  ) <(tmux list-keys -T "$table")
+    tmux list-keys -N -P '' -T "$table" 2> /dev/null
+  ) <(tmux list-keys)
 }
 
 # Print the key tables in display order: the preferred ones first (when

@@ -42,11 +42,13 @@ SHIM
 #!/usr/bin/env bash
 notes=0
 table=""
+prefix="C-Space"
 shift
 while [ \$# -gt 0 ]; do
   case "\$1" in
     -N) notes=1; shift ;;
     -T) table="\$2"; shift 2 ;;
+    -P) prefix="\$2"; shift 2 ;;
     *) shift ;;
   esac
 done
@@ -70,16 +72,21 @@ if [ -z "\$table" ]; then
   exit 0
 fi
 
+# Like tmux 3.7c, -N prints the prefix key (or the -P string) before every
+# key, whatever the table: "C-Space c    Create a new window".
 if [ "\$notes" = "1" ]; then
   case "\$table" in
     prefix)
-      printf '    %-20s %s\n' 'c' 'Create a new window'
-      printf '    %-20s %s\n' '"' 'Split the window'
+      printf '%s %-20s %s\n' "\$prefix" 'c' 'Create a new window'
+      printf '%s %-20s %s\n' "\$prefix" '"' 'Split the window'
       ;;
   esac
   exit 0
 fi
 
+# Like tmux 3.7c, list-keys -T prints nothing for a table holding exactly one
+# binding (zzz-custom here); only the full listing shows it.
+[ "\$(all | grep -c -- "-T \$table ")" -gt 1 ] || exit 0
 all | grep -- "-T \$table " | sed "s#__HOME__#\$HOME#"
 STUB
   chmod +x "$TMP/bin/tmux"
