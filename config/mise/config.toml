@@ -157,7 +157,7 @@ copilot = "1.0.121"
 "pipx:graphifyy" = "latest"  # graphify, the code knowledge graph
 herdr = "0.9.5"
 "github:can1357/oh-my-pi" = "latest"
-"npm:@tobilu/qmd" = "2.8.3"
+"npm:@tobilu/qmd" = "2.9.0"
 
 # Task runners & caching
 "github:dimo414/bkt" = "0.8.2"
