@@ -34,4 +34,4 @@ jobs:
           persist-credentials: false
 
       - name: Run PR Lint
-        uses: ivuorinen/actions/pr-lint@c2e2ccede917b5f083bc91fab614bfde03de029b # v2026.12.10
+        uses: ivuorinen/actions/pr-lint@6997c9404f99e903044b42cb9201b503e7721234 # v2026.12.11
