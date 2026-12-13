@@ -73,7 +73,7 @@ rust = "1.99.1"
 uv = "0.13.13"
 
 # Shell, prompt & terminal sessions
-"github:joshmedeski/sesh" = "2.35.0"
+"github:joshmedeski/sesh" = "2.36.0"
 starship = "1.27.0"
 tmux = "3.7c"
 "github:jrmoulton/tmux-sessionizer" = "0.6.1"
