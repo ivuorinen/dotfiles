@@ -30,4 +30,4 @@ jobs:
       issues: write
 
     steps:
-      - uses: ivuorinen/actions/sync-labels@75f66bd918a0e1ceddd75bd6f647bda9f3d3a661 # v2026.12.12
+      - uses: ivuorinen/actions/sync-labels@b023933b30728eb454c13a40fbeb540c78333e36 # v2026.12.13
