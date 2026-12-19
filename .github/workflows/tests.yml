@@ -79,7 +79,7 @@ jobs:
       # without them.
       # rush: the engine `bats --jobs` runs test files through.
       - name: Install pinned tools
-        uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           install_args: python shfmt uv age bats tmux yamllint jq node npm:bats-assert npm:bats-support http:bats-file rush
 
@@ -112,7 +112,7 @@ jobs:
       # linters.yml only runs on pull_request, so without this job a commit
       # pushed straight to main is never linted server-side.
       - name: Install the mise toolchain
-        uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
 
       - name: Run autofixers
         run: mise run fix
