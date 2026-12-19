@@ -1,0 +1,140 @@
+#!/usr/bin/env bash
+# @description List what keeps external volumes from being ejected
+#USAGE about "List what keeps external volumes from being ejected"
+#USAGE flag "--help" help="Show help"
+#
+# For every mounted external volume (USB disks, cards, disk images), lists the
+# processes with files open on it and the disk images attached from it.
+#
+# Exit status: 0 = nothing found, 1 = a volume is in use, 2 = bad usage or not
+# macOS.
+#
+# Runs on the bash 3.2 that macOS ships, which sudo may pick up.
+
+set -euo pipefail
+
+# msgr reads unset variables, so it is sourced with nounset off.
+set +u
+# shellcheck source=msgr
+. "$(dirname "$0")/msgr"
+set -u
+
+print_help()
+{
+  cat << EOF
+Usage: ${0##*/} [--help]
+
+List the processes and attached disk images that keep external volumes from
+being ejected. Without root, only your own processes are visible.
+
+Exit status: 0 = nothing found, 1 = a volume is in use, 2 = bad usage or not
+macOS.
+EOF
+}
+
+# Mount points of the external and removable volumes, one per line.
+external_volumes()
+{
+  local volume external
+  mount | sed -n 's|^[^ ]*/dev/[^ ]* on \(.*\) (.*$|\1|p' \
+    | while IFS= read -r volume; do
+      external="$(diskutil info -plist "$volume" 2> /dev/null \
+        | plutil -extract RemovableMediaOrExternalDevice raw -o - - 2> /dev/null || true)"
+      if [[ "$external" == "true" ]]; then
+        printf '%s\n' "$volume"
+      fi
+    done
+}
+
+# One row per process with files open on volume $1.
+# +f makes lsof take the mount point as a whole file system. lsof exits 1 when
+# it finds nothing, and escapes control characters in what it prints.
+open_files()
+{
+  {
+    lsof -w -n -P +c 0 -F pcLfn +f -- "$1" || true
+  } | awk '
+    function row() {
+      if (pid == "") return
+      if (!rows++) printf "  %-7s %-16s %-28s %5s  %s\n", "PID", "USER", "COMMAND", "OPEN", "FIRST PATH"
+      printf "  %-7s %-16s %-28s %5d  %s\n", pid, user, command, files, path
+    }
+    { field = substr($0, 1, 1); value = substr($0, 2) }
+    field == "p" { row(); pid = value; files = 0; path = "" }
+    field == "c" { command = value }
+    field == "L" { user = value }
+    field == "n" && !files++ { path = value }
+    END { row() }
+  '
+}
+
+# The disk images attached from a file on volume $1. Their files are held open
+# by diskimagesiod, which runs as another user, so lsof shows it only to root;
+# hdiutil names it to everyone. An image stays attached with none of its
+# volumes mounted, and Finder then has nothing to eject.
+attached_images()
+{
+  hdiutil info | VOLUME="$1/" awk '
+    /^image-path +: / { sub(/^image-path +: /, ""); image = $0 }
+    /^process ID +: / { pid = $NF }
+    /^\/dev\/disk/ && image != "" {
+      if (index(image, ENVIRON["VOLUME"]) == 1) {
+        gsub(/[[:cntrl:]]/, "?", image)
+        printf "  attached disk image: %s (PID %s)\n", image, pid
+        printf "    release it with: diskutil eject %s\n", $1
+      }
+      image = ""
+    }
+  '
+}
+
+main()
+{
+  local tool volumes volume files images status=0
+
+  case "${1:-}" in
+    "") ;;
+    --help)
+      print_help
+      exit 0
+      ;;
+    *)
+      msg_err "Unknown argument: $1"
+      print_help >&2
+      exit 2
+      ;;
+  esac
+
+  for tool in diskutil plutil hdiutil lsof; do
+    if ! command -v "$tool" > /dev/null 2>&1; then
+      msg_err "$tool not found — this tool only works on macOS."
+      exit 2
+    fi
+  done
+
+  volumes="$(external_volumes)"
+  if [[ -z "$volumes" ]]; then
+    msg_ok "No external volumes are mounted"
+    exit 0
+  fi
+
+  while IFS= read -r volume; do
+    printf '%s\n' "${volume//[[:cntrl:]]/?}"
+    files="$(open_files "$volume")"
+    images="$(attached_images "$volume")"
+    if [[ -z "$files$images" ]]; then
+      echo "  no processes found"
+      continue
+    fi
+    status=1
+    [[ -z "$files" ]] || printf '%s\n' "$files"
+    [[ -z "$images" ]] || printf '%s\n' "$images"
+  done <<< "$volumes"
+
+  if [[ $EUID -ne 0 ]]; then
+    msg_warn "Only your own processes are listed. To include system ones (Spotlight, Time Machine): sudo $0"
+  fi
+  exit "$status"
+}
+
+main "$@"

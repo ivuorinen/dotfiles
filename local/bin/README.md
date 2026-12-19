@@ -14,6 +14,7 @@ Some problematic code has been fixed per `shellcheck` suggestions.
 - x-clean-vendordirs
 - x-env-list
 - x-open-ports
+- x-what-is-keeping-volume
 
 ## Sourced
 
