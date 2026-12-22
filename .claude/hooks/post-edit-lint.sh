@@ -64,7 +64,7 @@ while IFS= read -r fp; do
     *.yml | *.yaml)
       run_check yamllint yamllint -f parsable "$fp"
       case "$fp" in
-        */.github/workflows/*) run_check actionlint actionlint "$fp" ;;
+        */.github/workflows/*) run_check arbitre arbitre "$fp" ;;
         *) ;;
       esac
       ;;

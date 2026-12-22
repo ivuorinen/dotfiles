@@ -95,7 +95,7 @@ allow_mise_subcmd_re='^(install|i|use|u|unuse|uninstall|rm|remove|upgrade|up|res
 # The second line is the readers that emit file or system content and used to
 # pass as "unknown" (agent-loopholes-63a35580): bash-routing.md routes every
 # command whose output you read, not only the famous ones.
-deny_first_word_re='^(rg|grep|fd|find|shellcheck|biome|yamllint|actionlint|stylua|ruff|pre-commit|dfm|ls|tree|cat|head|tail|wc|awk|sed|jq|less|more|bash|sh|zsh|dash|ksh|fish|'
+deny_first_word_re='^(rg|grep|fd|find|shellcheck|biome|yamllint|arbitre|stylua|ruff|pre-commit|dfm|ls|tree|cat|head|tail|wc|awk|sed|jq|less|more|bash|sh|zsh|dash|ksh|fish|'
 deny_first_word_re+='diff|cmp|bat|xxd|od|strings|base64|column|sort|uniq|cut|nl|fold|rev|tac|paste|comm|join|file|stat|du|lsof|ps)$'
 
 # Special denials for compound commands (e.g. `mise run lint`, `git log`, `shfmt --diff`).

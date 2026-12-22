@@ -405,7 +405,6 @@ require('mason-tool-installer').setup {
     'vim-language-server',
     'yaml-language-server',
     -- Tools
-    'actionlint',
     'ansible-lint',
     'goimports',
     'golangci-lint',
@@ -419,7 +418,7 @@ require('mason-tool-installer').setup {
 
 -- mason-lspconfig (above) auto-enables all mason-installed servers.
 -- Enable mise-managed servers that mason cannot see.
-vim.lsp.enable { 'fish_lsp', 'taplo', 'zizmor' }
+vim.lsp.enable { 'fish_lsp', 'taplo' }
 
 -- otter.nvim (activated in lua/autogroups.lua) copies each embedded chunk to
 -- column 0 of its hidden buffer but forwards LSP positions unchanged, so a chunk

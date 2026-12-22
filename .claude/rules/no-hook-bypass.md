@@ -68,7 +68,7 @@ without it.
 
 If a hook fails, fix the underlying problem. The hook chain
 (commitlint, shellcheck, shfmt, biome, prettier, yamllint,
-actionlint, stylua, fish_indent, ruff, the `mise run lint` Stop gate)
+arbitre, stylua, fish_indent, ruff, the `mise run lint` Stop gate)
 is the project's quality bar — bypassing it pushes broken code
 forward and creates work for the next contributor.
 

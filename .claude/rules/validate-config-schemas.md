@@ -35,7 +35,7 @@ structured config file and before committing.
 | File pattern                  | Tool                                       | Checks                   |
 |-------------------------------|--------------------------------------------|--------------------------|
 | `.mega-linter.yml`            | `mise exec -- v8r .mega-linter.yml`        | JSON Schema              |
-| `.github/workflows/*.yml`     | `actionlint` (already in pre-commit)       | GHA grammar (not schema) |
+| `.github/workflows/*.yml`     | `arbitre` (already in pre-commit)          | GHA grammar (not schema) |
 | `.mise/config.toml`           | `mise exec -- v8r <file>`                  | JSON Schema              |
 | `biome.json`                  | `mise exec -- v8r <file>`                  | JSON Schema              |
 | `.pre-commit-config.yaml`     | `mise exec -- v8r .pre-commit-config.yaml` | JSON Schema              |

@@ -18,7 +18,7 @@ If a shell command produces output you intend to read, use
 
 - `rg`, `fd`, `grep`, `find` — every search.
 - `shellcheck`, `shfmt --diff`, `fish_indent --check` — every lint/format check.
-- `biome check`, `yamllint`, `actionlint`, `stylua --check` — every formatter check.
+- `biome check`, `yamllint`, `arbitre`, `stylua --check` — every formatter check.
 - `ruff check`, `ruff format --check` — every Python check.
 - `prek run` (and `pre-commit run`), `mise run lint`, `mise run test` — every
   quality gate (`mise run`, `mise r`, `mise tasks run`, `mise watch` and the
