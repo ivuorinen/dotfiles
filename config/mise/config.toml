@@ -139,14 +139,11 @@ neovim = "0.12.7"
 tree-sitter = "0.27.3"
 "github:wakatime/wakatime-cli" = "2.28.5"
 
-# AI & coding agents
+# AI & coding agents (graphify: end of file)
 "npm:ccusage" = "20.1.4"
 codex = "0.179.0"
 copilot = "1.0.129"
 "npm:@vshulcz/deja-vu" = "0.25.5"
-# Code knowledge graph. "latest" for the reason at pipx:pynvim. After an upgrade
-# run `graphify install --platform claude` (.claude/rules/graphify-first.md).
-"pipx:graphifyy" = "latest"
 herdr = "0.9.5"
 "github:can1357/oh-my-pi" = "latest"
 "npm:@tobilu/qmd" = "2.9.0"
@@ -212,13 +209,16 @@ rclone = "1.76.1"
 
 # Homebrew formulae and casks live in conf.d/brew/mise.macos.toml (macOS only).
 
-# Tools with options
+# Tools with options. A postinstall lives in scripts/postinstall-<tool>.sh.
 
-# Migrates the biome.json of the project that triggered the install, so it never
-# lags the pin. CI skips this and fails on an unmigrated config.
 [tools.biome]
 version = "2.6.3"
-postinstall = '[ -n "$CI" ] || [ ! -f "$MISE_PROJECT_ROOT/biome.json" ] || biome migrate --write --config-path="$MISE_PROJECT_ROOT/biome.json"'
+postinstall = '"${DOTFILES:-$HOME/.dotfiles}/scripts/postinstall-biome.sh"'
+
+# Code knowledge graph. "latest" for the reason at pipx:pynvim.
+[tools."pipx:graphifyy"]
+version = "latest"
+postinstall = '"${DOTFILES:-$HOME/.dotfiles}/scripts/postinstall-graphify.sh"'
 
 # aube refuses packages under 1000 weekly downloads (this one has about 30);
 # allow_low_downloads approves this package only.

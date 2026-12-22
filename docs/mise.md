@@ -56,7 +56,9 @@ a system or Homebrew path.
 
 1. Add the pinned entry under the right group in
    `config/mise/config.toml` (use a backend prefix if it is not in the
-   default registry).
+   default registry). A tool with options is a `[tools.<name>]` table at
+   the end of the file, and its `postinstall` command is a script,
+   `scripts/postinstall-<tool>.sh`.
 2. Run `mise install`.
 3. If a shell completion or alias is needed, wire it in `config/alias`
    or `config/fish/`.
