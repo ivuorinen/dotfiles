@@ -121,7 +121,6 @@ difftastic = "0.72.0"
 github-cli = "2.108.0"
 "npm:github-release-notes" = "0.17.3"
 gitui = "0.28.1"
-lazygit = "0.67.0"
 "github:o2sh/onefetch" = "3.3.0"
 "github:max-sixty/worktrunk" = "0.85.1"
 
@@ -149,9 +148,8 @@ herdr = "0.9.5"
 "github:can1357/oh-my-pi" = "latest"
 "npm:@tobilu/qmd" = "2.9.0"
 
-# Task runners & caching
+# Caching
 "github:dimo414/bkt" = "0.8.2"
-just = "1.59.0"
 
 # Test runners & git hooks
 bats = "1.14.0"
@@ -204,8 +202,7 @@ osv-scanner = "2.7.1"
 trivy = "0.76.2"
 trufflehog = "3.100.2"
 
-# System monitoring & misc utilities
-bottom = "0.15.0"
+# Misc utilities
 cheat = "5.1.0"
 "github:binwiederhier/ntfy" = "2.39.0"
 rclone = "1.76.1"
