@@ -35,6 +35,16 @@ disable_tools = ["php"]
 # gitignored) comes from `mise lock --global`, which `dfm install mise` runs
 # when it is missing.
 lockfile = true
+# mise's default platforms minus windows-x64. Project lockfiles that already
+# list Windows keep it; this list only adds to them.
+lockfile_platforms = [
+  "linux-x64",
+  "linux-x64-musl",
+  "linux-arm64",
+  "linux-arm64-musl",
+  "macos-x64",
+  "macos-arm64",
+]
 
 # Delete failed installs and their downloads.
 always_keep_install = false
