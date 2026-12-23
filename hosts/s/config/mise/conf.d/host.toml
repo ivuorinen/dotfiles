@@ -1,5 +1,13 @@
 # mise tools only this host needs. dotbot links this onto the gitignored
 # config/mise/conf.d/host.toml through the ~/.config/mise symlink.
+
+# mise adds these to the list in config/mise/config.toml, which explains it.
+[settings]
+minimum_release_age_excludes = [
+  "github:ville6000/7pace-cli",
+  "github:ville6000/tfs",
+]
+
 [tools]
 "github:ville6000/7pace-cli" = "0.3.1"
 "npm:@villev/estorm" = "0.16.0"

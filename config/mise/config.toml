@@ -51,11 +51,14 @@ always_keep_install = false
 experimental = true
 auto_update = true
 auto_install = true
-# The default 24h minimum_release_age is passed to uv as a rolling
-# exclude-newer, which mise hashes into the pypi install path — so every run
-# lands in a new directory and auto_install reinstalls pypi tools forever
-# (still present in mise 2026.9.10). Drop this once mise fixes it.
-minimum_release_age_excludes = ["pypi:*"]
+# Skip the default 24h release cooldown for Python tools and my own repos. mise
+# has no owner wildcard (github:ivuorinen/* matches nothing), so list each repo.
+# Other config files can add to this list.
+minimum_release_age_excludes = [
+  "pypi:*",
+  "github:ivuorinen/gh-history",
+  "github:ivuorinen/git-dirty",
+]
 
 [tools]
 # Grouped by function, then sorted by tool name without its backend prefix or
