@@ -254,7 +254,7 @@ bottom = "0.15.0"
 cheat = "5.1.0"
 "github:binwiederhier/ntfy" = "2.38.4"
 rclone = "1.76.1"
-jactionlint = "latest"
+arbitre = "latest"
 "github:git-pkgs/git-pkgs" = "0.22.0"
 "github:git-pkgs/forge" = "0.11.0"
 
