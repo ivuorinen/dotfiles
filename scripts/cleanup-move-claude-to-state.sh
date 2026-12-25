@@ -31,7 +31,7 @@ fi
 source "$DOTFILES/config/shared.sh"
 
 dest="${XDG_STATE_HOME:-$HOME/.local/state}/claude"
-statusline="${DOTFILES/#"$HOME"/\~}/base/claude/statusline-command.sh"
+statusline="${dest/#"$HOME"/\~}/statusline-command.sh"
 
 die()
 {
@@ -96,8 +96,8 @@ rewrite_json "$dest/plugins/installed_plugins.json" "$relocate"
 rewrite_json "$dest/plugins/known_marketplaces.json" "$relocate"
 rewrite_json "$dest/.claude.json" "$relocate"
 
-# The statusLine runs the repo's script, since the dotbot link it used is
-# gone. Hook commands find the dir through CLAUDE_CONFIG_DIR when they run,
+# The statusLine runs the link that ./install makes in the new dir. Hook
+# commands find the dir through CLAUDE_CONFIG_DIR when they run,
 # which stays right whichever dir Claude Code was started with. `sonar
 # integrate` writes its hook paths in single quotes (\u0027), where the variable
 # would never expand, so those become double quotes.
@@ -115,7 +115,8 @@ rewrite_json "$dest/settings.json" '
     else . end)
   else . end)'
 
-# The dotbot link the statusLine used to run, moved along with the dir.
+# The dotbot link from before the script moved to local/state/claude: it came
+# along with the dir and points at nothing.
 link="$dest/statusline-command.sh"
 if [[ -L "$link" && "$(readlink "$link")" == */base/claude/statusline-command.sh ]]; then
   rm "$link"

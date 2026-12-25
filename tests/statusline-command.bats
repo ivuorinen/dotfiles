@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 #
-# Tests for base/claude/statusline-command.sh — the Claude Code statusline.
+# Tests for local/state/claude/statusline-command.sh, the Claude Code statusline.
 # Feeds the script its stdin JSON and asserts on the rendered row: context-bar
 # percentage math, the green/yellow/red ramp and its boundaries, model-name
 # trimming, segment order, and the graceful skip when effort or context_window
@@ -16,7 +16,7 @@ setup()
 {
   load 'test_helper/common'
   common_setup
-  SL="$DOTFILES/base/claude/statusline-command.sh"
+  SL="$DOTFILES/local/state/claude/statusline-command.sh"
   export SL
   ESC=$(printf '\033')
   export ESC

@@ -68,6 +68,26 @@ run_hook()
   assert_output "hook ran: "
 }
 
+@test "cleanup-move-claude-to-state: the statusline runs from the new dir after the move" {
+  claude_dir "$OLD" true
+  jq '.statusLine = {type: "command", command: "~/.claude/statusline-command.sh"}' \
+    "$OLD/settings.json" > "$BATS_TEST_TMPDIR/settings.json"
+  mv "$BATS_TEST_TMPDIR/settings.json" "$OLD/settings.json"
+  move_claude
+  assert_success
+  run jq -r '.statusLine.command' "$NEW/settings.json"
+  # shellcheck disable=SC2088 # the settings file holds a literal ~
+  assert_output "~${NEW#"$HOME"}/statusline-command.sh"
+}
+
+@test "cleanup-move-claude-to-state: the old statusline link is removed" {
+  claude_dir "$OLD" true
+  ln -s "$FAKE/base/claude/statusline-command.sh" "$OLD/statusline-command.sh"
+  move_claude
+  assert_success
+  assert_link_not_exists "$NEW/statusline-command.sh"
+}
+
 @test "cleanup-move-claude-to-state: other single-quoted hook arguments stay literal" {
   claude_dir "$OLD" "\"$OLD/hooks/h.sh\" '\$HOME'"
   move_claude
