@@ -98,9 +98,12 @@ rewrite_json "$dest/.claude.json" "$relocate"
 
 # The statusLine runs the repo's script, since the dotbot link it used is
 # gone. Hook commands find the dir through CLAUDE_CONFIG_DIR when they run,
-# which stays right whichever dir Claude Code was started with.
+# which stays right whichever dir Claude Code was started with. `sonar
+# integrate` writes its hook paths in single quotes (\u0027), where the variable
+# would never expand, so those become double quotes.
 rewrite_json "$dest/settings.json" '
   def swap($from; $to): (. / $from) | join($to);
+  def requote: gsub("\u0027(?<path>\\$\\{CLAUDE_CONFIG_DIR:-[^\u0027]*)\u0027"; "\"\(.path)\"");
   (if .statusLine.command then
     .statusLine.command |= (swap("~/.claude/statusline-command.sh"; $sl)
       | swap($old + "statusline-command.sh"; $sl))
@@ -108,6 +111,7 @@ rewrite_json "$dest/settings.json" '
   | (if .hooks then
     .hooks |= walk(if type == "string" then
       swap($old; $hookdir) | swap("~/.claude/"; $hookdir) | swap("$HOME/.claude/"; $hookdir)
+        | requote
     else . end)
   else . end)'
 
