@@ -3,7 +3,8 @@
 # Tests for base/claude/statusline-command.sh — the Claude Code statusline.
 # Feeds the script its stdin JSON and asserts on the rendered row: context-bar
 # percentage math, the green/yellow/red ramp and its boundaries, model-name
-# trimming, and the graceful skip when context_window is absent.
+# trimming, segment order, and the graceful skip when effort or context_window
+# is absent.
 #
 # The ponytail badge is neutralised by pointing CLAUDE_CONFIG_DIR at an empty
 # directory so the plugin glob matches nothing — output stays deterministic
@@ -80,24 +81,35 @@ ctx()
 
 @test "model name has ' (1M context)' stripped" {
   run render_plain '{"cwd":"/tmp","model":{"display_name":"Opus 4.8 (1M context)"}}'
-  [[ "$output" == "Opus 4.8 "* ]]
-  refute_output --partial "(1M context)"
+  assert_output "/tmp Opus 4.8"
 }
 
 @test "model name without the suffix is left intact" {
   run render_plain '{"cwd":"/tmp","model":{"display_name":"Sonnet 4.5"}}'
-  [[ "$output" == "Sonnet 4.5"* ]]
+  assert_output "/tmp Sonnet 4.5"
 }
 
 @test "context segment is skipped when context_window is absent" {
   run render_plain '{"cwd":"/tmp","model":{"display_name":"Opus"}}'
   assert_success
-  refute_output --partial "%"
-  refute_output --partial "["
+  assert_output "/tmp Opus"
 }
 
-@test "order is model, then context bar" {
+@test "effort segment is skipped when the model has no effort setting" {
   run render_plain "$(ctx 50000 200000)"
-  # badge disabled -> the row starts with the model name, bar follows
-  [[ "$output" == "Opus 4.8 ["* ]]
+  assert_success
+  assert_output "/tmp Opus 4.8 ctx:[██░░░░░░] 25%"
+}
+
+@test "order is directory, branch, model, effort, context" {
+  git init -q -b topic "$HOME/proj"
+  run render_plain "$(jq -n --arg cwd "$HOME/proj" '{
+    cwd: $cwd,
+    model: {display_name: "Opus 4.8"},
+    effort: {level: "xhigh"},
+    context_window: {context_window_size: 200000, total_input_tokens: 50000}
+  }')"
+  assert_success
+  # shellcheck disable=SC2088 # the script prints a literal ~ for $HOME
+  assert_output "~/proj topic Opus 4.8 e:xhigh ctx:[██░░░░░░] 25%"
 }
