@@ -155,6 +155,8 @@ dfm_install()
       # Linux mise would need a Linuxbrew prefix created with sudo for them.
       [[ $OSTYPE == darwin* ]] || run_step "fonts" dfm_install fonts
 
+      require_bin "Claude Code settings" jq \
+        && run_step "Claude Code settings" bash "$DOTFILES/scripts/install-claude-settings.sh"
       run_step "cheat databases" dfm_install cheat-databases
       require_bin "gh extensions" gh && run_step "gh extensions" dfm_install gh
 
