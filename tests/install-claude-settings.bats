@@ -103,6 +103,36 @@ assert_settings()
   assert_output "settings.json"
 }
 
+@test "install-claude-settings: a file that is not one JSON object is left as it was" {
+  local own
+  for own in '{"env": {"A": "b"}} {"hooks": {}}' '["a"]' ''; do
+    settings "$own"
+    merge
+    assert_failure
+    assert_output --partial "$DEST/settings.json"
+    run cat "$DEST/settings.json"
+    assert_output "$own"
+    run ls -A "$DEST"
+    assert_output "settings.json"
+  done
+}
+
+@test "install-claude-settings: a setting saved during the merge is not lost" {
+  settings '{"effortLevel": "low"}'
+  # A session saves the file right after each jq run has read it.
+  printf '#!/bin/sh\n"%s" "$@"\nstatus=$?\nprintf "%%s" "%s" > "%s"\nexit $status\n' \
+    "$(command -v jq)" '{\"env\": {\"A\": \"b\"}}' "$DEST/settings.json" > "$STUBS/jq"
+  chmod +x "$STUBS/jq"
+  merge
+  rm "$STUBS/jq"
+  assert_failure
+  assert_output --partial "run this again"
+  run cat "$DEST/settings.json"
+  assert_output '{"env": {"A": "b"}}'
+  run ls -A "$DEST"
+  assert_output "settings.json"
+}
+
 @test "install-claude-settings: a linked settings file is refused" {
   mkdir -p "$DEST"
   echo '{"effortLevel": "low"}' > "$BATS_TEST_TMPDIR/target.json"

@@ -42,15 +42,27 @@ lib::register_cleanup "$tmp"
 lib::trap_cleanup
 
 if [[ -e "$settings" ]]; then
-  if ! jq -s '.[0] * .[1]' "$settings" "$shared" > "$tmp"; then
+  # Merge a copy: a running session can save the file at any time, and the
+  # check before the rename needs the exact version that was merged.
+  old=$(mktemp "$settings.XXXXXX")
+  lib::register_cleanup "$old"
+  cat "$settings" > "$old"
+  # jq -s lists every document of both files, so a count other than two means
+  # the machine's file is empty or holds more than one.
+  if ! jq -s 'if length == 2 then .[0] * .[1] else error("expected one JSON object") end' \
+    "$old" "$shared" > "$tmp"; then
     msgr err "Cannot merge into $settings: fix the file by hand, then run this again"
     exit 1
   fi
-  if jq -e -s '.[0] == .[1]' "$settings" "$tmp" > /dev/null; then
+  if jq -e -s '.[0] == .[1]' "$old" "$tmp" > /dev/null; then
     msgr ok "Claude Code settings are up to date"
     exit 0
   fi
-  cp -p "$settings" "$settings.pre-merge"
+  if ! cmp -s "$settings" "$old"; then
+    msgr err "$settings was saved during the merge: run this again"
+    exit 1
+  fi
+  mv -f "$old" "$settings.pre-merge"
 else
   cat "$shared" > "$tmp"
 fi
