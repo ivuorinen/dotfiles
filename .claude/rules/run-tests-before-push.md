@@ -3,8 +3,10 @@ description: "The bats suite must pass before pushing any commit that touches co
 paths:
   - "tests/**"
   - "local/bin/**"
+  - "local/state/**"
   - "scripts/**"
   - "base/**"
+  - "dotbot-links.yaml"
   - "config/theme/**"
   - "config/shared.sh"
   - "config/lib.sh"
@@ -17,10 +19,10 @@ paths:
 # Run the tests before pushing
 
 The bats tests a push can break must pass before a push that carries a change
-under `tests/`, `local/bin/`, `scripts/`, `base/`, or the shell entry points in
-`config/` (`theme/`, `shared.sh`, `lib.sh`, `exports`, `alias`). A red run
-blocks the push. Fix the code or fix the test — never push with a failure
-outstanding.
+under `tests/`, `local/bin/`, `local/state/`, `scripts/`, `base/`,
+`dotbot-links.yaml`, or the shell entry points in `config/` (`theme/`,
+`shared.sh`, `lib.sh`, `exports`, `alias`). A red run blocks the push. Fix the
+code or fix the test — never push with a failure outstanding.
 
 While working, run the test files for what you changed
 (`bats tests/<name>.bats`) before each commit. They take seconds.
