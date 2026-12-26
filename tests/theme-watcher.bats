@@ -113,7 +113,9 @@ run_watcher_linux()
   tmo="$(command -v timeout 2> /dev/null || command -v gtimeout 2> /dev/null || true)"
   [ -n "$tmo" ] || skip "no timeout(1) on PATH"
   printf 'dark\nlight\ndark\n' > "$TMPDIR_TEST/source-stub"
-  run "$tmo" 3 "$WATCHER" --source stub --stub-input "$TMPDIR_TEST/source-stub"
+  # A hang guard only, as in run_watcher_linux: 3 s was too short for three
+  # applies under the full suite's parallel load.
+  run "$tmo" 20 "$WATCHER" --source stub --stub-input "$TMPDIR_TEST/source-stub"
   assert_success
   [ "$(wc -l < "$TMPDIR_TEST/recorded")" -ge 3 ]
 }
