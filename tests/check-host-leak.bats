@@ -38,6 +38,26 @@ setup()
   run -1 bash "$SCRIPT" config/app/rc
 }
 
+@test "check-host-leak: a machine's own keys in the shared Claude Code settings are rejected" {
+  mkdir -p local/state/claude
+  local settings=local/state/claude/settings.json key
+  for key in autoMode hooks env; do
+    printf '{\n  "effortLevel": "high",\n  "%s": {}\n}\n' "$key" > "$settings"
+    git add "$settings"
+    run -1 bash "$SCRIPT" "$settings"
+    assert_output --partial "\"$key\""
+    refute_output --partial "effortLevel"
+  done
+}
+
+@test "check-host-leak: shared Claude Code settings pass, and so do those keys elsewhere" {
+  mkdir -p local/state/claude
+  printf '{\n  "effortLevel": "high"\n}\n' > local/state/claude/settings.json
+  printf '{\n  "env": {}\n}\n' > config/app/settings.json
+  git add local config
+  run -0 bash "$SCRIPT" local/state/claude/settings.json config/app/settings.json
+}
+
 @test "check-host-leak: pre-existing references and short host names pass" {
   printf 'export s=1\n' >> config/app/rc
   git add config/app/rc

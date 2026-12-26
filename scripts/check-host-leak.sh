@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # @description Fail when staged lines leak machine-specific values into shared config
-#USAGE about "Reject host names and ~/Code paths added to shared config/, base/ or ssh/"
+#USAGE about "Reject host names, ~/Code paths and private Claude Code settings added to the shared tree"
 #USAGE arg "[file]..." help="Staged files to check (pre-commit passes them)"
 #
 # .claude/rules/host-specific-config.md: personal hostnames, SSH targets and
@@ -12,6 +12,10 @@
 # deliberate cross-machine references (the ~/Code aliases, git includeIf
 # paths, ssh/config hosts); checking whole files would fail every unrelated
 # edit to them. This gate stops new leaks, it does not relitigate old ones.
+#
+# The shared Claude Code settings also reject the keys that describe one
+# machine: autoMode names private hosts and repositories, hooks hold paths to
+# locally installed scripts, and env can hold credentials.
 #
 # ponytail: host names shorter than three characters (hosts/s) are skipped —
 # as whole words they match ordinary text. A host named like a common word
@@ -37,6 +41,7 @@ if [[ ${#names[@]} -gt 0 ]]; then
     printf '%s' "${names[*]}"
   ))\\b"
 fi
+pattern+='|^local/state/claude/settings\.json: .*"(autoMode|hooks|env)"[[:space:]]*:'
 
 # Added lines only, each prefixed with its file so a hit is locatable.
 hits=$(git diff --cached -U0 --no-color -- "$@" | awk '
@@ -45,7 +50,8 @@ hits=$(git diff --cached -U0 --no-color -- "$@" | awk '
 ' | grep -iE -- "$pattern" || true)
 
 if [[ -n "$hits" ]]; then
-  printf 'Machine-specific values added to the shared tree (move them under hosts/<hostname>/):\n%s\n' "$hits" >&2
+  printf 'Machine-specific values added to the shared tree (move them under hosts/<hostname>/,\n' >&2
+  printf 'or for Claude Code keep them in the settings.json of that machine):\n%s\n' "$hits" >&2
   printf 'See .claude/rules/host-specific-config.md.\n' >&2
   exit 1
 fi
