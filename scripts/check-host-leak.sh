@@ -43,13 +43,16 @@ if [[ ${#names[@]} -gt 0 ]]; then
 fi
 pattern+='|^local/state/claude/settings\.json: .*"(autoMode|hooks|env)"[[:space:]]*:'
 
-# Added lines only, each prefixed with its file so a hit is locatable. The
-# prefixes and the built-in diff are spelled out because the awk below depends
-# on them, and diff.noprefix or diff.external in a git config would change them.
-hits=$(git diff --cached -U0 --no-color --no-ext-diff --src-prefix=a/ --dst-prefix=b/ -- "$@" | awk '
+# Added lines only, each prefixed with its file so a hit is locatable.
+# diff-index and not diff: it is git's command for scripts, so display settings
+# (diff.noprefix, colour, textconv) do not reach the awk below. The two options
+# cover the rest, an external diff driver and a file marked as binary. A git
+# failure ends the script here, before the grep whose no-match is a pass.
+added=$(git diff-index --cached -U0 --no-ext-diff --text HEAD -- "$@" | awk '
   /^\+\+\+ / { file = substr($0, 7); next }
   /^\+/ { print file ": " substr($0, 2) }
-' | grep -iE -- "$pattern" || true)
+')
+hits=$(grep -iE -- "$pattern" <<< "$added" || true)
 
 if [[ -n "$hits" ]]; then
   printf 'Machine-specific values added to the shared tree (move them under hosts/<hostname>/,\n' >&2

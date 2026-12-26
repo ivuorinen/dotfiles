@@ -64,6 +64,30 @@ setup()
   done
 }
 
+@test "check-host-leak: a git attribute cannot hide an added line" {
+  mkdir -p local/state/claude .git/info
+  printf '{\n  "env": {}\n}\n' > local/state/claude/settings.json
+  git add local
+  git config diff.redacted.textconv 'sed /env/d'
+  local attribute
+  for attribute in diff=redacted -diff binary; do
+    printf '*.json %s\n' "$attribute" > .git/info/attributes
+    run bash "$SCRIPT" local/state/claude/settings.json
+    assert_equal "$attribute: $status" "$attribute: 1"
+    assert_output --partial 'local/state/claude/settings.json:   "env"'
+  done
+}
+
+@test "check-host-leak: a diff that cannot be read fails the check" {
+  git init -q "$BATS_TEST_TMPDIR/no-commits"
+  cd "$BATS_TEST_TMPDIR/no-commits" || return 1
+  printf 'Host tunkki\n' > rc
+  git add rc
+  run bash "$SCRIPT" rc
+  assert_failure
+  assert_output --partial "HEAD"
+}
+
 @test "check-host-leak: shared Claude Code settings pass, and so do those keys elsewhere" {
   mkdir -p local/state/claude
   printf '{\n  "effortLevel": "high"\n}\n' > local/state/claude/settings.json
