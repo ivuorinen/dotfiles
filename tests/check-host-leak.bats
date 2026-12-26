@@ -50,6 +50,20 @@ setup()
   done
 }
 
+@test "check-host-leak: the committer's git diff settings do not change the result" {
+  mkdir -p local/state/claude
+  printf '{\n  "env": {}\n}\n' > local/state/claude/settings.json
+  git add local
+  local setting
+  for setting in diff.noprefix=true diff.mnemonicPrefix=true diff.external=true; do
+    git config "${setting%%=*}" "${setting#*=}"
+    run bash "$SCRIPT" local/state/claude/settings.json
+    assert_equal "$setting: $status" "$setting: 1"
+    assert_output --partial 'local/state/claude/settings.json:   "env"'
+    git config --unset "${setting%%=*}"
+  done
+}
+
 @test "check-host-leak: shared Claude Code settings pass, and so do those keys elsewhere" {
   mkdir -p local/state/claude
   printf '{\n  "effortLevel": "high"\n}\n' > local/state/claude/settings.json

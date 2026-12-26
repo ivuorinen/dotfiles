@@ -43,8 +43,10 @@ if [[ ${#names[@]} -gt 0 ]]; then
 fi
 pattern+='|^local/state/claude/settings\.json: .*"(autoMode|hooks|env)"[[:space:]]*:'
 
-# Added lines only, each prefixed with its file so a hit is locatable.
-hits=$(git diff --cached -U0 --no-color -- "$@" | awk '
+# Added lines only, each prefixed with its file so a hit is locatable. The
+# prefixes and the built-in diff are spelled out because the awk below depends
+# on them, and diff.noprefix or diff.external in a git config would change them.
+hits=$(git diff --cached -U0 --no-color --no-ext-diff --src-prefix=a/ --dst-prefix=b/ -- "$@" | awk '
   /^\+\+\+ / { file = substr($0, 7); next }
   /^\+/ { print file ": " substr($0, 2) }
 ' | grep -iE -- "$pattern" || true)
