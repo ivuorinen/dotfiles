@@ -138,5 +138,6 @@ fi
 
 msgr yay "Done. Open a new shell so CLAUDE_CONFIG_DIR is set, then run:"
 printf '  %s\n' \
+  "$DOTFILES/install    (links the shared config and merges its settings)" \
   "claude, then /login  (macOS keys the stored login to the config dir)" \
   "deja doctor          (and 'deja install claude-code' if it flags the Claude wiring)"

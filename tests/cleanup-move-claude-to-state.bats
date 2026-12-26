@@ -75,6 +75,8 @@ run_hook()
   mv "$BATS_TEST_TMPDIR/settings.json" "$OLD/settings.json"
   move_claude
   assert_success
+  # The script behind that path is a link only ./install makes.
+  assert_output --partial "$FAKE/install"
   run jq -r '.statusLine.command' "$NEW/settings.json"
   # shellcheck disable=SC2088 # the settings file holds a literal ~
   assert_output "~${NEW#"$HOME"}/statusline-command.sh"
