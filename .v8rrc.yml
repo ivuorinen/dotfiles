@@ -32,6 +32,9 @@ customCatalog:
     - name: Glamour style
       fileMatch: [config/glow/terminal.json]
       location: https://www.schemastore.org/glamour-style.json
+    - name: Shared Claude Code settings
+      fileMatch: [local/state/claude/settings.json]
+      location: https://json.schemastore.org/claude-code-settings.json
     - name: sesh
       fileMatch: [config/sesh/sesh.toml]
       location: https://raw.githubusercontent.com/joshmedeski/sesh/main/sesh.schema.json

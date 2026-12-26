@@ -38,6 +38,64 @@ setup()
   run -1 bash "$SCRIPT" config/app/rc
 }
 
+@test "check-host-leak: a machine's own keys in the shared Claude Code settings are rejected" {
+  mkdir -p local/state/claude
+  local settings=local/state/claude/settings.json key
+  for key in autoMode hooks env; do
+    printf '{\n  "effortLevel": "high",\n  "%s": {}\n}\n' "$key" > "$settings"
+    git add "$settings"
+    run -1 bash "$SCRIPT" "$settings"
+    assert_output --partial "\"$key\""
+    refute_output --partial "effortLevel"
+  done
+}
+
+@test "check-host-leak: the committer's git diff settings do not change the result" {
+  mkdir -p local/state/claude
+  printf '{\n  "env": {}\n}\n' > local/state/claude/settings.json
+  git add local
+  local setting
+  for setting in diff.noprefix=true diff.mnemonicPrefix=true diff.external=true; do
+    git config "${setting%%=*}" "${setting#*=}"
+    run bash "$SCRIPT" local/state/claude/settings.json
+    assert_equal "$setting: $status" "$setting: 1"
+    assert_output --partial 'local/state/claude/settings.json:   "env"'
+    git config --unset "${setting%%=*}"
+  done
+}
+
+@test "check-host-leak: a git attribute cannot hide an added line" {
+  mkdir -p local/state/claude .git/info
+  printf '{\n  "env": {}\n}\n' > local/state/claude/settings.json
+  git add local
+  git config diff.redacted.textconv 'sed /env/d'
+  local attribute
+  for attribute in diff=redacted -diff binary; do
+    printf '*.json %s\n' "$attribute" > .git/info/attributes
+    run bash "$SCRIPT" local/state/claude/settings.json
+    assert_equal "$attribute: $status" "$attribute: 1"
+    assert_output --partial 'local/state/claude/settings.json:   "env"'
+  done
+}
+
+@test "check-host-leak: a diff that cannot be read fails the check" {
+  git init -q "$BATS_TEST_TMPDIR/no-commits"
+  cd "$BATS_TEST_TMPDIR/no-commits" || return 1
+  printf 'Host tunkki\n' > rc
+  git add rc
+  run bash "$SCRIPT" rc
+  assert_failure
+  assert_output --partial "HEAD"
+}
+
+@test "check-host-leak: shared Claude Code settings pass, and so do those keys elsewhere" {
+  mkdir -p local/state/claude
+  printf '{\n  "effortLevel": "high"\n}\n' > local/state/claude/settings.json
+  printf '{\n  "env": {}\n}\n' > config/app/settings.json
+  git add local config
+  run -0 bash "$SCRIPT" local/state/claude/settings.json config/app/settings.json
+}
+
 @test "check-host-leak: pre-existing references and short host names pass" {
   printf 'export s=1\n' >> config/app/rc
   git add config/app/rc

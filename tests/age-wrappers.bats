@@ -579,13 +579,15 @@ a_args()
 
 # The actions run under `action || FAILED=…`, where errexit is off: a failed
 # rm logged "deleted" and exited 0 with the plaintext still on disk. The rm
-# stub fails only for the source, so the encrypt itself succeeds.
+# stub fails only for the source, so the encrypt itself succeeds. It hands the
+# real rm this test's PATH: an rm that is itself a wrapper (an agent's shell has
+# one) looks rm up again, and would find the stub on the PATH a_args sets.
 @test "a: a --delete that cannot remove the source fails the file" {
   local real_rm
   real_rm="$(command -v rm)"
   "$real_rm" -f "$TMP/bin/rm" "$TMP/work/secret.txt.age"
-  printf '#!/usr/bin/env bash\nfor a in "$@"; do [ "$a" = "%s" ] && exit 1; done\nexec "%s" "$@"\n' \
-    "$TMP/work/secret.txt" "$real_rm" > "$TMP/bin/rm"
+  printf '#!/usr/bin/env bash\nfor a in "$@"; do [ "$a" = "%s" ] && exit 1; done\nPATH=%q exec "%s" "$@"\n' \
+    "$TMP/work/secret.txt" "$PATH" "$real_rm" > "$TMP/bin/rm"
   chmod +x "$TMP/bin/rm"
   a_args --delete e "$TMP/work/secret.txt"
   assert_failure 1

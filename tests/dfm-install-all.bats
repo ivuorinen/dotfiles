@@ -21,7 +21,8 @@ setup()
   : > "$FAKE/config/shared.sh"
   : > "$CALLS"
   local s
-  for s in install-xcode-cli-tools install-fonts install-cheat-test install-gh-extensions install-completions; do
+  for s in install-xcode-cli-tools install-fonts install-claude-settings install-cheat-test \
+    install-gh-extensions install-completions; do
     script_stub "$s" 0
   done
   sudoer_stub 0
@@ -67,6 +68,16 @@ run_all()
   grep -qx 'install-completions' "$CALLS"
   # The bootstrap (packages, macOS defaults, login shell) runs before the tools.
   [ "$(grep -n -m1 'mise bootstrap' "$CALLS" | cut -d: -f1)" -lt "$(grep -n -m1 'mise install' "$CALLS" | cut -d: -f1)" ]
+  # The Claude Code settings merge needs jq, which is one of those tools.
+  [ "$(grep -n -m1 'mise install' "$CALLS" | cut -d: -f1)" -lt "$(grep -n -m1 'install-claude-settings' "$CALLS" | cut -d: -f1)" ]
+}
+
+@test "dfm install all: a failed Claude Code settings merge fails the run" {
+  script_stub install-claude-settings 1
+  run_all
+  assert_failure
+  assert_output --partial "Claude Code settings"
+  grep -qx 'install-completions' "$CALLS"
 }
 
 @test "dfm install all: fonts come from install-fonts.sh on Linux only" {

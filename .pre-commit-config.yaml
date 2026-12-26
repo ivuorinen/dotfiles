@@ -243,7 +243,7 @@ repos:
         stages: [pre-push]
         # .claude/hooks/ and vendored-files.md are here so an edit to either
         # protected-path list runs tests/protected-paths-parity.bats.
-        files: ^(tests/|local/bin/|scripts/|base/|config/(theme/|shared\.sh|lib\.sh|exports|alias)|\.claude/hooks/|\.claude/rules/vendored-files\.md$)
+        files: ^(tests/|local/bin/|local/state/|scripts/|base/|dotbot-links\.yaml$|config/(theme/|shared\.sh|lib\.sh|exports|alias)|\.claude/hooks/|\.claude/rules/vendored-files\.md$)
       - id: rules-lint
         name: .claude/rules lint (hedge words, frontmatter keys)
         # Commit-time twin of the pre-rules-lint.sh PreToolUse hook: catches
@@ -270,7 +270,7 @@ repos:
         name: No host names or ~/Code paths added to shared config
         entry: scripts/check-host-leak.sh
         language: system
-        files: ^(config|base|ssh)/
+        files: ^(config|base|ssh|local/state)/
       - id: keymap-desc
         name: Neovim K.* keymaps carry a description
         entry: scripts/check-keymap-desc.py

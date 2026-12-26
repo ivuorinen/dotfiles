@@ -9,6 +9,9 @@
     ~/.local/man:
       recursive: true
     ~/.local/share:
+    ~/.local/state/claude:
+    ~/.local/state/claude/agents:
+    ~/.local/state/claude/rules:
     ~/.ssh:
       recursive: true
 
@@ -71,9 +74,9 @@
       path: base/*
       prefix: "."
       # base/claude must never match this glob: force: true would replace
-      # a real ~/.claude (plugins, projects, history) with a dir symlink.
-      # Nothing links into Claude's dir: settings.json runs
-      # base/claude/statusline-command.sh straight from the repo.
+      # a real ~/.claude (plugins, projects, history) with a dir symlink. The
+      # repo has no such dir any more, but one left behind by an old checkout
+      # is enough, even with nothing tracked in it.
       exclude:
         - base/claude
     # Most of the configs
@@ -166,6 +169,31 @@
     ~/.local/share:
       glob: true
       path: local/share/*
+    # Claude Code: only the authored files, one by one, so its state dir stays
+    # a real directory and a machine can add its own rules and agents beside
+    # them. settings.json is merged instead of linked, because Claude Code
+    # writes through the link (scripts/install-claude-settings.sh). backup
+    # keeps a machine's own copy the first time a link replaces it. The guard
+    # skips a machine still on ~/.claude: creating this dir there would switch
+    # CLAUDE_CONFIG_DIR to it and stop scripts/cleanup-move-claude-to-state.sh.
+    ~/.local/state/claude/CLAUDE.md:
+      if: &claude_migrated test ! -d ~/.claude -o -d ~/.local/state/claude
+      backup: true
+      path: local/state/claude/CLAUDE.md
+    ~/.local/state/claude/statusline-command.sh:
+      if: *claude_migrated
+      backup: true
+      path: local/state/claude/statusline-command.sh
+    ~/.local/state/claude/agents:
+      if: *claude_migrated
+      backup: true
+      glob: true
+      path: local/state/claude/agents/*
+    ~/.local/state/claude/rules:
+      if: *claude_migrated
+      backup: true
+      glob: true
+      path: local/state/claude/rules/*
     # SSH Configuration
     ~/.ssh/:
       glob: true
