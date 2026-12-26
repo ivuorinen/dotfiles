@@ -18,21 +18,21 @@ Any command not on this list MUST use a context-mode tool instead.
 
 ## Mandatory context-mode replacements
 
-| Forbidden pattern                                   | Required replacement                                   |
-|-----------------------------------------------------|--------------------------------------------------------|
-| `Bash` with any command that produces output        | `ctx_batch_execute` or `ctx_execute(language:"shell")` |
-| `Bash` with `curl` or `wget`                        | `ctx_fetch_and_index`                                  |
-| `Bash` with inline HTTP (`fetch(`, `requests.get(`) | `ctx_execute(language:"javascript"/"python")`          |
-| `WebFetch`                                          | `ctx_fetch_and_index` then `ctx_search`                |
-| `Read` for analysis or exploration                  | `ctx_execute_file`                                     |
-| Multiple sequential `Bash` calls for research       | Single `ctx_batch_execute` with all commands           |
+| Forbidden pattern                                   | Required replacement                           |
+|-----------------------------------------------------|------------------------------------------------|
+| `Bash` with any command that produces output        | `ctx_batch` or `ctx_execute(language:"shell")` |
+| `Bash` with `curl` or `wget`                        | `ctx_index` with a `url`                       |
+| `Bash` with inline HTTP (`fetch(`, `requests.get(`) | `ctx_execute(language:"javascript"/"python")`  |
+| `WebFetch`                                          | `ctx_index` with a `url`, then `ctx_search`    |
+| `Read` for analysis or exploration                  | `ctx_execute` with `file`                      |
+| Multiple sequential `Bash` calls for research       | Single `ctx_batch` with all commands           |
 
 ## What counts as a loophole (forbidden)
 
 - Running a long command in `Bash` and only showing a "preview" inline
 - Piping `Bash` output into `head` or `tail` to shorten it before capture
 - Using `Bash` with `grep`/`rg`/`fd`/`find` for search — use `ctx_execute`
-- Using `Read` to scan a file for patterns — use `ctx_execute_file`
+- Using `Read` to scan a file for patterns — use `ctx_execute` with `file`
 - Splitting one large `Bash` command into several smaller ones to stay under
   the "20 lines" threshold
 - Claiming a command "probably won't produce much output" without verifying
