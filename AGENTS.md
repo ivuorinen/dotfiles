@@ -88,6 +88,14 @@ Activated via `eval "$(mise activate bash)"` in `config/exports`.
 Python tools are `pipx:` entries in that file. Install mandates:
 `.claude/rules/mise-packages.md`.
 
+### Global Claude Code Config (`local/state/claude/`)
+
+The global `CLAUDE.md`, rules, agents and statusline script, linked one by
+one into `~/.local/state/claude/`. `settings.json` there is merged instead
+(`scripts/install-claude-settings.sh`), because Claude Code writes through a
+link. This repo is public: private rules and settings go directly into
+`~/.local/state/claude/` on the machine they are for.
+
 ### Host-specific Configs
 
 Machine-specific overrides live in `hosts/<hostname>/`

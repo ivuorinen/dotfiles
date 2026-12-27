@@ -31,7 +31,7 @@ fi
 source "$DOTFILES/config/shared.sh"
 
 dest="${XDG_STATE_HOME:-$HOME/.local/state}/claude"
-statusline="${DOTFILES/#"$HOME"/\~}/base/claude/statusline-command.sh"
+statusline="${dest/#"$HOME"/\~}/statusline-command.sh"
 
 die()
 {
@@ -96,11 +96,14 @@ rewrite_json "$dest/plugins/installed_plugins.json" "$relocate"
 rewrite_json "$dest/plugins/known_marketplaces.json" "$relocate"
 rewrite_json "$dest/.claude.json" "$relocate"
 
-# The statusLine runs the repo's script, since the dotbot link it used is
-# gone. Hook commands find the dir through CLAUDE_CONFIG_DIR when they run,
-# which stays right whichever dir Claude Code was started with.
+# The statusLine runs the link that ./install makes in the new dir. Hook
+# commands find the dir through CLAUDE_CONFIG_DIR when they run,
+# which stays right whichever dir Claude Code was started with. `sonar
+# integrate` writes its hook paths in single quotes (\u0027), where the variable
+# would never expand, so those become double quotes.
 rewrite_json "$dest/settings.json" '
   def swap($from; $to): (. / $from) | join($to);
+  def requote: gsub("\u0027(?<path>\\$\\{CLAUDE_CONFIG_DIR:-[^\u0027]*)\u0027"; "\"\(.path)\"");
   (if .statusLine.command then
     .statusLine.command |= (swap("~/.claude/statusline-command.sh"; $sl)
       | swap($old + "statusline-command.sh"; $sl))
@@ -108,10 +111,12 @@ rewrite_json "$dest/settings.json" '
   | (if .hooks then
     .hooks |= walk(if type == "string" then
       swap($old; $hookdir) | swap("~/.claude/"; $hookdir) | swap("$HOME/.claude/"; $hookdir)
+        | requote
     else . end)
   else . end)'
 
-# The dotbot link the statusLine used to run, moved along with the dir.
+# The dotbot link from before the script moved to local/state/claude: it came
+# along with the dir and points at nothing.
 link="$dest/statusline-command.sh"
 if [[ -L "$link" && "$(readlink "$link")" == */base/claude/statusline-command.sh ]]; then
   rm "$link"
@@ -133,5 +138,6 @@ fi
 
 msgr yay "Done. Open a new shell so CLAUDE_CONFIG_DIR is set, then run:"
 printf '  %s\n' \
+  "$DOTFILES/install    (links the shared config and merges its settings)" \
   "claude, then /login  (macOS keys the stored login to the config dir)" \
   "deja doctor          (and 'deja install claude-code' if it flags the Claude wiring)"

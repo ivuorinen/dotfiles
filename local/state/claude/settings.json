@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "attribution": {
+    "commit": "",
+    "pr": ""
+  },
+  "permissions": {
+    "allow": [
+      "Bash(actionlint:*)",
+      "Bash(awk:*)",
+      "Bash(cat:*)",
+      "Bash(cp:*)",
+      "Bash(curl:*)",
+      "Bash(docker build:*)",
+      "Bash(docker run:*)",
+      "Bash(eclint:*)",
+      "Bash(editorconfig-checker:*)",
+      "Bash(find:*)",
+      "Bash(gh pr view:*)",
+      "Bash(git add:*)",
+      "Bash(git diff:*)",
+      "Bash(go:*)",
+      "Bash(golangci-lint run:*)",
+      "Bash(golangci-lint:*)",
+      "Bash(goreleaser:*)",
+      "Bash(grep:*)",
+      "Bash(ls:*)",
+      "Bash(make:*)",
+      "Bash(mkdir:*)",
+      "Bash(mv:*)",
+      "Bash(pre-commit run:*)",
+      "Bash(rg:*)",
+      "Bash(sed:*)",
+      "Skill(superpowers:brainstorming)",
+      "WebFetch(domain:dev.to)",
+      "WebFetch(domain:goreleaser.com)",
+      "WebFetch(domain:raw.githubusercontent.com)",
+      "WebFetch(domain:sonarcloud.io)",
+      "WebSearch"
+    ],
+    "defaultMode": "auto"
+  },
+  "statusLine": {
+    "type": "command",
+    "command": "~/.local/state/claude/statusline-command.sh"
+  },
+  "enabledPlugins": {
+    "context-mode@context-mode": true,
+    "csharp-lsp@claude-plugins-official": true,
+    "gopls-lsp@claude-plugins-official": true,
+    "ivuorinen-skills@ivuorinen-skills": true,
+    "laravel-boost@claude-plugins-official": false,
+    "lua-lsp@claude-plugins-official": true,
+    "php-lsp@claude-plugins-official": true,
+    "prisma@claude-plugins-official": false,
+    "pyright-lsp@claude-plugins-official": true,
+    "sonarqube@claude-plugins-official": true,
+    "typescript-lsp@claude-plugins-official": true,
+    "engineering@synced": false,
+    "cowork-plugin-management@synced": false,
+    "security-guidance@anthropic-plugin-directory": true,
+    "microsoft-docs@anthropic-plugin-directory": true,
+    "context7@anthropic-plugin-directory": true,
+    "github@anthropic-plugin-directory": true,
+    "playwright@anthropic-plugin-directory": true,
+    "explanatory-output-style@anthropic-plugin-directory": true,
+    "superpowers@anthropic-plugin-directory": true
+  },
+  "extraKnownMarketplaces": {
+    "context-mode": {
+      "source": {
+        "source": "github",
+        "repo": "mksglu/context-mode"
+      },
+      "autoUpdate": true
+    },
+    "ivuorinen-skills": {
+      "source": {
+        "source": "github",
+        "repo": "ivuorinen/skills"
+      }
+    }
+  },
+  "effortLevel": "xhigh",
+  "modelSettings": {
+    "claude-opus-5-5": {
+      "effortLevel": "xhigh"
+    },
+    "claude-opus-5-6": {
+      "effortLevel": "xhigh"
+    }
+  },
+  "tui": "fullscreen",
+  "autoMemoryEnabled": true,
+  "skipWorkflowUsageWarning": true,
+  "theme": "custom:dotfiles",
+  "autoCompactEnabled": true,
+  "switchModelsOnFlag": true,
+  "remoteControlAtStartup": false,
+  "inputNeededNotifEnabled": false,
+  "agentPushNotifEnabled": true
+}

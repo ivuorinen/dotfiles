@@ -56,8 +56,9 @@ every section. Key commands:
 
 - `dfm install all` — Xcode CLI tools (macOS), then `mise bootstrap` (the
   declared packages, macOS defaults, the login shell; packages skipped
-  without sudo), the mise tools, fonts (Linux), cheat databases, gh
-  extensions and completions; exits 1 naming any failed step
+  without sudo), the mise tools, fonts (Linux), the shared Claude Code
+  settings, cheat databases, gh extensions and completions; exits 1 naming
+  any failed step
 - `dfm packages apply` / `status` / `upgrade` — the packages mise declares
   (`config/mise/conf.d/`); apply and upgrade skip without sudo rights
 - `dfm dotfiles fmt` / `dfm dotfiles shfmt` — run `mise run fix` and then

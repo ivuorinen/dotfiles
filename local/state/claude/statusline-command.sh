@@ -10,6 +10,8 @@ input=$(cat)
 cwd=$(printf '%s' "$input" | jq -r '.workspace.current_dir // .cwd')
 model=$(printf '%s' "$input" | jq -r '.model.display_name')
 model=${model% (1M context)}
+# Absent when the model has no effort setting → the segment is skipped.
+effort=$(printf '%s' "$input" | jq -r '.effort.level // empty')
 
 # ponytail mode badge. The version dir changes on every plugin update, so glob
 # it instead of pinning a version; the plugin ships the script without +x, so
@@ -74,9 +76,10 @@ if [[ "${cw_size:-0}" -gt 0 ]]; then
   ctx_seg="[${ctx_col}${bar}${reset}] ${pct}%"
 fi
 
-out="${badge:+$badge }${model}"
-[[ -n "$ctx_seg" ]] && out="$out ${ctx_seg}"
-out="$out ${sky}${dir_display}${reset}"
-[[ -n "$branch" ]] && out="$out ${green} ${branch}${reset}"
+out="${badge:+$badge }${sky}${dir_display}${reset}"
+[[ -n "$branch" ]] && out="$out ${green}${branch}${reset}"
+out="$out ${model}"
+[[ -n "$effort" ]] && out="$out e:${effort}"
+[[ -n "$ctx_seg" ]] && out="$out ctx:${ctx_seg}"
 
 printf '%s\n' "$out"

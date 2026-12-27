@@ -54,12 +54,12 @@ is processed by Dotbot during installation.
 
 ### dotfile folders
 
-| Repo      | Destination | Description                               |
-|-----------|-------------|-------------------------------------------|
-| `base/`   | `.*`        | `$HOME` level files.                      |
-| `config/` | `.config/`  | Configurations for applications.          |
-| `local/`  | `.local/`   | XDG Base folder: `bin`, `share` and `man` |
-| `ssh/`    | `.ssh/`     | SSH Configurations.                       |
+| Repo      | Destination | Description                                        |
+|-----------|-------------|----------------------------------------------------|
+| `base/`   | `.*`        | `$HOME` level files.                               |
+| `config/` | `.config/`  | Configurations for applications.                   |
+| `local/`  | `.local/`   | XDG Base folder: `bin`, `share`, `state` and `man` |
+| `ssh/`    | `.ssh/`     | SSH Configurations.                                |
 
 ### `dfm` - the dotfiles manager
 
