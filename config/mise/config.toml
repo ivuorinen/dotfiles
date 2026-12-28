@@ -252,7 +252,7 @@ zizmor = "1.33.1"
 # System monitoring & misc utilities
 bottom = "0.15.0"
 cheat = "5.1.0"
-"github:binwiederhier/ntfy" = "2.38.4"
+"github:binwiederhier/ntfy" = "2.39.0"
 rclone = "1.76.1"
 arbitre = "latest"
 "github:git-pkgs/git-pkgs" = "0.22.0"
