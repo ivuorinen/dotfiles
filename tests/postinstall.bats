@@ -67,6 +67,12 @@ EOF
   assert_file_exists "$BATS_TEST_TMPDIR/claude/skills/graphify/SKILL.md"
 }
 
+@test "postinstall-graphify: accepts a relative CLAUDE_CONFIG_DIR" {
+  cd "$BATS_TEST_TMPDIR"
+  CLAUDE_CONFIG_DIR=relative run -0 "$SCRIPTS/postinstall-graphify.sh"
+  assert_file_exists "$BATS_TEST_TMPDIR/relative/skills/graphify/SKILL.md"
+}
+
 @test "postinstall-graphify: leaves the shared CLAUDE.md alone" {
   mkdir -p "$XDG_STATE_HOME/claude"
   echo shared > "$BATS_TEST_TMPDIR/shared.md"
