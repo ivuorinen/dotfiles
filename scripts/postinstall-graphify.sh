@@ -24,5 +24,6 @@ mkdir -p "$config_dir/skills"
 # config directory where only skills/ is real.
 tmp_dir=$(mktemp -d)
 trap 'rm -rf "$tmp_dir"' EXIT
-ln -s "$config_dir/skills" "$tmp_dir/skills"
+# realpath: a relative target would resolve inside $tmp_dir and dangle.
+ln -s "$(realpath "$config_dir/skills")" "$tmp_dir/skills"
 CLAUDE_CONFIG_DIR="$tmp_dir" graphify install --platform claude
