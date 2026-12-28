@@ -158,6 +158,7 @@ LSP formatting is the fallback for filetypes not listed above.
 | python         | ruff          | yes            |
 | terraform      | tflint        | yes            |
 | yaml           | yamllint      | yes            |
+| yaml workflows | arbitre       | no             |
 | yaml.ansible   | ansible_lint  | yes            |
 
 ## Snacks
