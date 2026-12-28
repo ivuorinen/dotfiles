@@ -146,9 +146,12 @@ repos:
       # GitHub Actions linting and security auditing: actionlint's checks and
       # zizmor's audits in one tool. MegaLinter still runs those two in CI, so
       # keep `# zizmor: ignore[...]` comments; arbitre honours them.
+      # --online asks GitHub for archived actions and stale pins, and skips them
+      # when GitHub does not answer. Those findings are warnings, so without
+      # --strict-exit they would not fail the hook.
       - id: arbitre
         name: arbitre
-        entry: mise exec -- arbitre
+        entry: mise exec -- arbitre --online --strict-exit
         language: system
         types: [yaml]
         files: (^|/)(\.github/(workflows/[^/]+|dependabot)\.ya?ml|action\.ya?ml)$
