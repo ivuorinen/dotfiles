@@ -550,6 +550,29 @@ lint.linters_by_ft = {
   ['yaml.ansible'] = { 'ansible_lint' },
 }
 
+-- arbitre reads a YAML file it does not know as a workflow, so in linters_by_ft
+-- it would report most of them as broken. It runs by path instead.
+lint.linters.arbitre = {
+  cmd = 'arbitre',
+  stdin = true,
+  args = {
+    '--format=gcc',
+    '--stdin-filename',
+    function() return vim.api.nvim_buf_get_name(0) end,
+    '-',
+  },
+  ignore_exitcode = true,
+  parser = require('lint.parser').from_errorformat(
+    '%f:%l:%c: %trror: %m,%f:%l:%c: %tarning: %m,%f:%l:%c: %tote: %m',
+    { source = 'arbitre' }
+  ),
+}
+vim.api.nvim_create_autocmd({ 'BufWritePost', 'BufReadPost', 'InsertLeave' }, {
+  group = vim.api.nvim_create_augroup('nvim-lint-arbitre', { clear = true }),
+  pattern = { '*/.github/workflows/*.yml', '*/.github/workflows/*.yaml' },
+  callback = function() lint.try_lint 'arbitre' end,
+})
+
 -- Loaded after conform.setup() since mason-conform requires conform.
 require('mason-conform').setup {}
 
