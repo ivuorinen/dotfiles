@@ -4,7 +4,7 @@
 python = "3.14"
 # The runtime the npm-backed lint tools below run on. A CI runner happens to
 # ship one; a fresh clone following .github/CONTRIBUTING.md may not.
-node = "lts"
+node = "26"
 
 # The `mise run lint` toolchain. These are also pinned in
 # config/mise/config.toml (the global config, symlinked to ~/.config/mise/),
@@ -31,8 +31,7 @@ shellcheck = "0.11.0"
 shfmt = "3.14.1"
 yamllint = "1.38.0"
 ruff = "0.17.8"
-actionlint = "1.7.12"
-zizmor = "1.33.1"
+"github:jdx/arbitre" = "3.1.0"
 gitleaks = "8.30.1"
 
 # The hook runner and the test runner that .github/CONTRIBUTING.md tells a

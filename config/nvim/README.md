@@ -158,6 +158,7 @@ LSP formatting is the fallback for filetypes not listed above.
 | python         | ruff          | yes            |
 | terraform      | tflint        | yes            |
 | yaml           | yamllint      | yes            |
+| yaml workflows | arbitre       | no             |
 | yaml.ansible   | ansible_lint  | yes            |
 
 ## Snacks
@@ -270,7 +271,6 @@ Non-LSP tools installed and auto-updated by mason:
 
 | Tool          | Purpose                  |
 |---------------|--------------------------|
-| actionlint    | GitHub Actions linter    |
 | ansible-lint  | Ansible playbook linter  |
 | goimports     | Go import organizer      |
 | golangci-lint | Go meta-linter           |

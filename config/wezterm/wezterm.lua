@@ -7,7 +7,7 @@ config.set_environment_variables = {
 config.enable_kitty_keyboard = true
 
 -- Font and font size
-config.font_size = 12
+config.font_size = 13
 config.font = wezterm.font_with_fallback {
   {
     family = 'Monaspace Argon NF',

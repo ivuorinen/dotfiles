@@ -33,10 +33,12 @@ subgraph every time. `scripts/graphify-tests.md` explains why the suite needs
 a repo-owned extractor rather than a graphify extension.
 
 When the user types `/graphify`, invoke the graphify skill before anything
-else. It is a personal skill, not part of this repo: `graphify install
---platform claude` writes it to `$CLAUDE_CONFIG_DIR/skills/graphify/` (or
-`~/.claude/skills/graphify/`). Rerun that after upgrading graphifyy so the
-skill's instructions match the CLI.
+else. It is a personal skill, not part of this repo.
+`scripts/postinstall-graphify.sh` writes it to `$CLAUDE_CONFIG_DIR/skills/graphify/`
+(or `~/.claude/skills/graphify/`), and mise runs that script whenever it installs
+a graphifyy version, so the skill's instructions match the CLI. To reinstall by
+hand, run the script, never `graphify install`: that also writes this machine's
+home path into the tracked `local/state/claude/CLAUDE.md`.
 
 A `PreToolUse` hook on `Read` and `Bash` prints a one-line reminder per call
 (`.claude/hooks/pre-graphify-nudge.sh`; Claude Code only, silent under

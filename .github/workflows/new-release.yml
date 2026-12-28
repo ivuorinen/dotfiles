@@ -23,13 +23,10 @@ jobs:
   new-daily-release:
     name: "New daily release"
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     permissions:
       contents: write
-
-    outputs:
-      created: ${{ steps.daily-version.outputs.created }}
-      version: ${{ steps.daily-version.outputs.version }}
 
     steps:
       # persist-credentials MUST stay true: fregante/daily-version-action

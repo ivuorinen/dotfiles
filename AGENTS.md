@@ -183,7 +183,8 @@ rules those denies enforce bind all the same.
 
 This project has a knowledge graph at `graphify-out/` with god nodes,
 community structure, and cross-file relationships. It is built by the
-`graphify` skill (a personal skill, installed by `graphify install`) and holds a wiki
+`graphify` skill (a personal skill, installed by
+`scripts/postinstall-graphify.sh`) and holds a wiki
 (`wiki/index.md`), a full report (`GRAPH_REPORT.md`), and the graph itself
 (`graph.json`).
 

@@ -127,8 +127,8 @@ not by `init.lua`.
 `lsp/<name>.lua` file that exists is deep-merged on top. Only servers with
 genuine customizations have a `lsp/` file; the rest run on defaults.
 `mason-lspconfig` with `automatic_enable = true` calls `vim.lsp.enable()` for
-every server mason has installed; the mise-managed servers (`fish_lsp`, `taplo`,
-`zizmor`) are enabled explicitly via a bare `vim.lsp.enable {}` call.
+every server mason has installed; the mise-managed servers (`fish_lsp`, `taplo`)
+are enabled explicitly via a bare `vim.lsp.enable {}` call.
 
 **Server config pattern:** `lsp/<name>.lua` files return only the fields
 that differ from nvim-lspconfig's defaults — typically `settings`,
@@ -146,7 +146,7 @@ directly. Known globals are declared in `.luarc.json` (`diagnostics.globals`). N
 wraps `grt` and `gri` with a capability check so unsupported servers get a
 friendly notification instead of the default "… is not supported" error.
 
-**Servers from mise (not mason):** `fish_lsp`, `taplo`, `zizmor`. These are
+**Servers from mise (not mason):** `fish_lsp` and `taplo`. These are
 excluded from `mason-tool-installer` and enabled explicitly via `vim.lsp.enable`.
 All other active servers are derived from `ensure_installed` (mason-tool-installer
 installs them; mason-lspconfig auto-enables them). `.claude/rules/lsp-list-parity.md`

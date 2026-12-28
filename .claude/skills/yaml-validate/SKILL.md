@@ -28,10 +28,10 @@ If yamllint is not available, report `yamllint not available — <file> not vali
 If the file is under `.github/workflows/`, also run:
 
 ```bash
-actionlint <file>
+arbitre <file>
 ```
 
-If actionlint is not available, report `actionlint not available — <file> not validated`.
+If arbitre is not available, report `arbitre not available — <file> not validated`.
 
 ## Files to skip
 

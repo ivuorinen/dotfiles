@@ -143,22 +143,18 @@ repos:
         types: [shell]
         exclude_types: [csh, tcsh]
         exclude: ^config/(bash/completions\.d|zsh/completions\.d)/
-      - id: actionlint
-        name: actionlint
-        entry: mise exec -- actionlint
+      # GitHub Actions linting and security auditing: actionlint's checks and
+      # zizmor's audits in one tool. MegaLinter still runs those two in CI, so
+      # keep `# zizmor: ignore[...]` comments; arbitre honours them.
+      # --online asks GitHub for archived actions and stale pins, and skips them
+      # when GitHub does not answer. Those findings are warnings, so without
+      # --strict-exit they would not fail the hook.
+      - id: arbitre
+        name: arbitre
+        entry: mise exec -- arbitre --online --strict-exit
         language: system
         types: [yaml]
-        files: ^\.github/workflows/
-      # GitHub Actions security auditing. Already run by MegaLinter
-      # (ACTION_ZIZMOR); this brings it to commit time too. The files filter
-      # is upstream's: workflows, dependabot config, action.yml and the
-      # pre-commit configs.
-      - id: zizmor
-        name: zizmor
-        entry: mise exec -- zizmor --no-progress
-        language: system
-        types: [yaml]
-        files: (^|/)(\.github/(workflows/[^/]+|dependabot)\.ya?ml|action\.ya?ml|\.pre-commit-(config|hooks)\.ya?ml)$
+        files: (^|/)(\.github/(workflows/[^/]+|dependabot)\.ya?ml|action\.ya?ml)$
         require_serial: true
       # Secret scanning. Stronger than detect-private-key (PEM headers only);
       # covers secrets.d/ and ssh/. Scans staged changes only.
