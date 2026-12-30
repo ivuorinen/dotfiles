@@ -161,7 +161,7 @@ shellspec = "0.28.1"
 "aqua:mpalmer/action-validator" = "0.9.0"
 # GitHub Actions linter and updater, formerly jactionlint. github: because the
 # bare name needs mise 2026.12.11.
-"github:jdx/arbitre" = "3.1.0"
+"github:jdx/arbitre" = "3.2.0"
 "dotnet:csharpier" = "1.3.0"
 editorconfig-checker = "4.0.2"
 hadolint = "2.17.0"
