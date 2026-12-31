@@ -124,7 +124,7 @@ difftastic = "0.72.0"
 github-cli = "2.108.0"
 "npm:github-release-notes" = "0.17.3"
 gitui = "0.28.1"
-"github:o2sh/onefetch" = "3.5.0"
+"github:o2sh/onefetch" = "3.6.0"
 "github:max-sixty/worktrunk" = "0.85.1"
 
 # Editors & language servers
