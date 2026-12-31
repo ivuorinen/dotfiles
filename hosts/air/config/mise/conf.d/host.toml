@@ -1,0 +1,5 @@
+# mise packages only this host needs. dotbot links this onto the gitignored
+# config/mise/conf.d/host.toml through the ~/.config/mise symlink.
+
+[bootstrap.packages]
+"brew-cask:immurok/tap/immurok" = "latest" # fingerprint unlock and sudo; its pkg edits /etc/pam.d
