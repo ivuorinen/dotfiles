@@ -22,6 +22,7 @@ setup()
     "$TMP/home" "$TMP/xdgbin"
   : > "$TMP/dotfiles/config/shared.sh"
   ln -s "$REPO/local/bin/msgr" "$TMP/dotfiles/local/bin/msgr"
+  sudoer_stub 0
   # dfm-install runs under `env bash`; keep the bash running this test first
   # on the trimmed PATH.
   ln -s "$BASH" "$TMP/bin/bash"
@@ -57,6 +58,13 @@ STUB
     [ -x "$dir/mise" ] && continue
     NO_MISE_PATH="${NO_MISE_PATH:+$NO_MISE_PATH:}$dir"
   done
+}
+
+# sudoer_stub STATUS — whether the user running the install has sudo rights.
+sudoer_stub()
+{
+  printf '#!/bin/sh\nexit %s\n' "$1" > "$TMP/dotfiles/local/bin/is-sudoer"
+  chmod +x "$TMP/dotfiles/local/bin/is-sudoer"
 }
 
 # Run `dfm install mise`; extra NAME=value arguments go to env.
@@ -106,7 +114,42 @@ install_mise()
   assert_output --partial "installed with warnings"
   refute_output --partial "mise tools installed!"
   grep -qx 'mise reshim' "$TMP/calls"
-  # Packages are not this step's job any more.
+}
+
+# Host overlays run only this command after linking their host.toml, so it
+# covers both parts of the mise config. A tool can need a system package, so
+# the packages come first. The rest of the bootstrap stays out: its macOS hook
+# restarts apps and calls sudo on every run.
+@test "dfm install mise: applies only the packages part of the bootstrap, before the tools" {
+  printf '#!/bin/sh\necho "mise $*" >> "%s"\nexit 0\n' "$TMP/calls" > "$TMP/bin/mise"
+  chmod +x "$TMP/bin/mise"
+  mkdir -p "$TMP/dotfiles/config/mise"
+  : > "$TMP/dotfiles/config/mise/mise.lock"
+  install_mise
+  assert_success
+  assert_equal "$(tr '\n' '|' < "$TMP/calls")" \
+    'mise bootstrap --only packages --yes|mise install --yes|mise reshim|'
+}
+
+@test "dfm install mise: failed packages fail the step but the tools still install" {
+  printf '#!/bin/sh\necho "mise $*" >> "%s"\n[ "$1" = bootstrap ] && exit 1\nexit 0\n' \
+    "$TMP/calls" > "$TMP/bin/mise"
+  chmod +x "$TMP/bin/mise"
+  install_mise
+  assert_failure 1
+  assert_output --partial "Some packages failed to install"
+  grep -qx 'mise install --yes' "$TMP/calls"
+  grep -qx 'mise reshim' "$TMP/calls"
+}
+
+@test "dfm install mise: a user without sudo rights still gets the tools" {
+  printf '#!/bin/sh\necho "mise $*" >> "%s"\nexit 0\n' "$TMP/calls" > "$TMP/bin/mise"
+  chmod +x "$TMP/bin/mise"
+  sudoer_stub 1
+  install_mise
+  assert_success
+  assert_output --partial "has no sudo rights"
+  grep -qx 'mise install --yes' "$TMP/calls"
   run ! grep -q 'bootstrap' "$TMP/calls"
 }
 
@@ -121,7 +164,7 @@ install_mise()
   install_mise
   assert_success
   assert_output --partial "mise tools installed!"
-  assert_equal "$(grep -v reshim "$TMP/calls" | tr '\n' '|')" \
+  assert_equal "$(grep -E '^mise (install|lock) ' "$TMP/calls" | tr '\n' '|')" \
     'mise install --yes|mise lock --global|mise install --yes|'
 }
 

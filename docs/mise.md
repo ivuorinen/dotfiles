@@ -63,10 +63,11 @@ a system or Homebrew path.
 3. If a shell completion or alias is needed, wire it in `config/alias`
    or `config/fish/`.
 
-A tool only one machine needs goes in `hosts/<host>/config/mise/conf.d/host.toml`
-instead; `./install --links` links it into place. A full install's mise step runs
-before host overlays, so that host's `install.conf.yaml` runs `dfm install mise`
-again after the link.
+A tool or package only one machine needs goes in
+`hosts/<host>/config/mise/conf.d/host.toml` instead; `./install --links` links it
+into place. A full install's mise step runs before host overlays, so that host's
+`install.conf.yaml` runs `dfm install mise`, which applies both, again after the
+link.
 
 ## Homebrew formulae and casks via mise (bootstrap packages)
 
@@ -95,12 +96,13 @@ installs the casks.
 > brew CLI share `/opt/homebrew`, and `brew cleanup` / `brew autoremove` can
 > remove or relink kegs mise poured.
 
-`dfm install all` applies them through `mise bootstrap`. Only on-request
-**leaves** are listed — mise resolves each formula's dependency closure, so
-transitive deps must not be added. Fonts are casks too, on macOS only: on
-Linux mise installs font casks only after creating a Linuxbrew prefix with
-sudo, so Linux keeps `scripts/install-fonts.sh`. PHP is managed by
-`phpenv.fish` (homebrew provider), not by mise.
+`dfm install mise`, and so `dfm install all`, also installs what is missing,
+before the tools. Only on-request **leaves** are listed — mise resolves each
+formula's dependency closure, so transitive deps must not be added. Fonts are
+casks too, on macOS only: on Linux mise installs font casks only after
+creating a Linuxbrew prefix with sudo, so Linux keeps
+`scripts/install-fonts.sh`. PHP is managed by `phpenv.fish` (homebrew
+provider), not by mise.
 
 ## Linux distribution packages
 
@@ -112,7 +114,7 @@ platform environment, and mise skips the entries whose manager is not on
 `PATH`, so one list serves both distros. Tools already pinned in
 `[tools]` are not repeated there.
 
-`dfm packages apply` (and `mise bootstrap` in `dfm install all`) installs
+`dfm packages apply` and `dfm install mise` (part of `dfm install all`) install
 them through sudo; a user without sudo rights gets a warning instead of a
 prompt that cannot succeed.
 
