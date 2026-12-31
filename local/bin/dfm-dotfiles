@@ -87,7 +87,7 @@ dfm_dotfiles()
       fi
       msgr ok "Linked $config -> $DOTFILES/config/nvim"
       if ! "$DFM" install mise; then
-        msgr err "Failed to install mise tools"
+        msgr err "Failed to install mise packages and tools"
         return 1
       fi
       msgr run_done "nvim reset!"

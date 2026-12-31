@@ -56,20 +56,26 @@ run_all()
   run env PATH="$STUBS:$PATH" DOTFILES="$FAKE" "$DFM" install all < /dev/null
 }
 
-@test "dfm install all: runs mise bootstrap, the tools and the installers" {
+# line_of CALL — the line of the first recorded call that starts with CALL.
+line_of()
+{
+  grep -n -m1 "^$1" "$CALLS" | cut -d: -f1
+}
+
+@test "dfm install all: runs the packages, the tools, the rest of mise bootstrap and the installers" {
   run_all
   assert_success
   assert_output --partial "All done!"
-  grep -qx 'mise bootstrap --yes --skip tools' "$CALLS"
+  # The packages are applied once: the second bootstrap leaves them out.
+  assert_equal "$(grep '^mise bootstrap' "$CALLS" | tr '\n' '|')" \
+    'mise bootstrap --only packages --yes|mise bootstrap --yes --skip packages,tools|'
   grep -qx 'mise install --yes' "$CALLS"
   grep -qx 'mise reshim' "$CALLS"
   grep -qx 'install-cheat-test' "$CALLS"
   grep -qx 'install-gh-extensions' "$CALLS"
   grep -qx 'install-completions' "$CALLS"
-  # The bootstrap (packages, macOS defaults, login shell) runs before the tools.
-  [ "$(grep -n -m1 'mise bootstrap' "$CALLS" | cut -d: -f1)" -lt "$(grep -n -m1 'mise install' "$CALLS" | cut -d: -f1)" ]
   # The Claude Code settings merge needs jq, which is one of those tools.
-  [ "$(grep -n -m1 'mise install' "$CALLS" | cut -d: -f1)" -lt "$(grep -n -m1 'install-claude-settings' "$CALLS" | cut -d: -f1)" ]
+  [ "$(line_of 'mise install')" -lt "$(line_of 'install-claude-settings')" ]
 }
 
 @test "dfm install all: a failed Claude Code settings merge fails the run" {
@@ -93,7 +99,8 @@ run_all()
   sudoer_stub 1
   run_all
   assert_success
-  grep -qx 'mise bootstrap --yes --skip tools,packages' "$CALLS"
+  # Only the packages are left out; the rest of the bootstrap still runs.
+  assert_equal "$(grep '^mise bootstrap' "$CALLS")" 'mise bootstrap --yes --skip packages,tools'
   assert_output --partial "system packages (no sudo rights)"
 }
 

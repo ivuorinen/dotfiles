@@ -54,18 +54,20 @@ per-section `#USAGE` fragments into one `dfm` spec (skipping `dfm`/`dfm-*`
 in its per-file loop), so the single `dfm` completion tree still covers
 every section. Key commands:
 
-- `dfm install all` — Xcode CLI tools (macOS), then `mise bootstrap` (the
-  declared packages, macOS defaults, the login shell; packages skipped
-  without sudo), the mise tools, fonts (Linux), the shared Claude Code
-  settings, cheat databases, gh extensions and completions; exits 1 naming
-  any failed step
+- `dfm install all` — Xcode CLI tools (macOS), then `dfm install mise`, the
+  rest of `mise bootstrap` (macOS defaults, the login shell), fonts (Linux),
+  the shared Claude Code settings, cheat databases, gh extensions and
+  completions; exits 1 naming any failed step
+- `dfm install mise` — the declared packages (skipped without sudo), then the
+  tools; exits 1 when a package fails. Host overlays run it after linking
+  their `host.toml`
 - `dfm packages apply` / `status` / `upgrade` — the packages mise declares
   (`config/mise/conf.d/`); apply and upgrade skip without sudo rights
 - `dfm dotfiles fmt` / `dfm dotfiles shfmt` — run `mise run fix` and then
   the prek `shfmt` hook, or the hook alone (the commit gate's own formatter
   and flags, not a second copy)
 - `dfm dotfiles reset-nvim` — delete nvim's XDG data, state, cache and
-  config, relink the config, reinstall the mise tools
+  config, relink the config, run `dfm install mise`
 - `dfm cleanup old-vms [--dry-run]` and the other cleanup steps fail when a
   tool fails, so `dfm cleanup all` reports it
 - `dfm helpers <name>` — inspect aliases, colors, env, functions, path;

@@ -5,7 +5,7 @@
 #USAGE   cmd "fonts" help="Install programming fonts"
 #USAGE   cmd "gh" help="Install GitHub CLI Extensions"
 #USAGE   cmd "macos" help="Apply macOS defaults and the login shell"
-#USAGE   cmd "mise" help="Install tools via mise (runtimes + CLI tools)"
+#USAGE   cmd "mise" help="Install the packages and tools the mise config declares"
 #USAGE   cmd "xcode-cli-tools" help="Install Xcode CLI tools (macOS)"
 #USAGE }
 #
@@ -87,13 +87,10 @@ ensure_mise()
 
 # Offer to create GITHUB_TOKEN secrets when the token is missing: mise queries
 # the GitHub API for every github: tool, and unauthenticated requests are
-# limited to 60 an hour. Asks once per run, and only a person at a terminal.
-_install_token_asked=0
+# limited to 60 an hour. Asks only a person at a terminal.
 install_github_token()
 {
   [[ -n "${GITHUB_TOKEN:-}" ]] && return 0
-  ((_install_token_asked == 0)) || return 0
-  _install_token_asked=1
   msgr warn "GITHUB_TOKEN is not set — mise queries GitHub API for each github: tool"
   msgr nested "Unauthenticated requests are rate-limited to 60/hr; installs may fail mid-run"
   if [[ ! -t 0 ]]; then
@@ -110,21 +107,17 @@ install_github_token()
   fi
 }
 
-# Apply what `mise bootstrap` owns, in its own order: the declared packages
-# (apt/dnf; Homebrew formulae and casks on macOS), macOS defaults, the login
-# shell, and their hooks. Tools are left to the `install mise` step, which
-# tolerates a host-unsupported tool; a user without sudo rights also skips the
-# packages part, which needs sudo.
-install_bootstrap()
+# Apply the packages the mise config declares (apt/dnf; Homebrew formulae and
+# casks on macOS) and their hooks. They need sudo, so a user without sudo
+# rights skips them.
+install_packages()
 {
-  local skip=tools
   if ! "$DOTFILES/local/bin/is-sudoer"; then
     msgr warn "Skipping system packages: $(id -un) has no sudo rights"
     _install_skips+=("system packages (no sudo rights)")
-    skip=tools,packages
+    return 0
   fi
-  msgr run "Applying mise bootstrap (all but tools)..."
-  mise bootstrap --yes --skip "$skip"
+  mise bootstrap --only packages --yes
 }
 
 # Handle install section commands
@@ -139,19 +132,18 @@ dfm_install()
       # Xcode CLI tools first on macOS: git and the compilers the rest needs.
       [[ $OSTYPE == darwin* ]] && run_step "xcode cli tools" dfm_install xcode-cli-tools
 
-      # mise sets up the machine in its own order (`mise bootstrap --help`):
-      # packages, macOS defaults, the login shell (fish, from the packages),
-      # then the tools — including the pipx: Python tools, ntfy and shellspec
-      # pinned in config/mise/config.toml. Nothing here keeps that order.
+      # The packages and tools first, then the rest of what the mise config
+      # declares (`mise bootstrap --help` lists the parts): macOS defaults and
+      # the login shell, which is fish from the packages.
       if ensure_mise; then
-        install_github_token
-        run_step "mise bootstrap" install_bootstrap
-        run_step "mise tools" dfm_install mise
+        run_step "mise packages and tools" dfm_install mise
+        msgr run "Applying the rest of mise bootstrap..."
+        run_step "mise bootstrap" mise bootstrap --yes --skip packages,tools
       else
         _install_failures+=("mise (not installed)")
       fi
 
-      # Fonts on Linux. macOS gets them as casks in the bootstrap above; on
+      # Fonts on Linux. macOS gets them as casks in the packages above; on
       # Linux mise would need a Linuxbrew prefix created with sudo for them.
       [[ $OSTYPE == darwin* ]] || run_step "fonts" dfm_install fonts
 
@@ -228,11 +220,17 @@ dfm_install()
       ;;
 
     mise)
-      # The [tools] only. Packages are `dfm packages apply` (and `mise
-      # bootstrap` in `install all`).
-      msgr run "Installing tools via mise..."
+      # The packages and tools the mise config declares, a host's own
+      # host.toml included: host overlays run this after linking theirs. The
+      # rest of `mise bootstrap` stays in `install all`, because its macOS hook
+      # restarts apps and calls sudo on every run.
+      msgr run "Installing packages and tools via mise..."
       ensure_mise || return 1
       install_github_token
+      # Packages first: a tool can need a system library. A failure is
+      # reported at the end, after the tools have had their turn.
+      local packages_rc=0
+      install_packages || packages_rc=1
       # A single host-unsupported tool (e.g. a dotnet tool that will not build
       # on this box) makes `mise install` exit non-zero even though every other
       # tool installed. Do not fail on that — warn and still reshim so the
@@ -271,6 +269,10 @@ dfm_install()
       else
         msgr warn "mise tools installed with warnings (see above)"
       fi
+      if ((packages_rc != 0)); then
+        msgr err "Some packages failed to install (see above)"
+      fi
+      return "$packages_rc"
       ;;
 
     xcode-cli-tools)
