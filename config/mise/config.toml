@@ -129,7 +129,7 @@ gitui = "0.28.1"
 
 # Editors & language servers
 "npm:fish-lsp" = "1.1.5"
-neovim = "0.12.7"
+neovim = "0.13.0"
 "npm:neovim" = "5.5.0" # Node.js client; config/nvim disables the node provider
 # "latest", not an exact pin: without a global lockfile mise looks for an exact
 # pipx pin in <version> but installs it in <version>~uv~<hash>, so the tool
