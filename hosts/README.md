@@ -29,6 +29,10 @@ Current hosts:
   `shell` directives are skipped (dotbot `--except shell`), so only links are refreshed. `./install` runs
   `tools/dotbot-defaults.yaml` ahead of it, so the shared defaults apply. Host configs load no plugins
   beyond dotbot's built-ins, so a directive from any other plugin aborts the install.
+- `hosts/<host>/config/mise/conf.d/host.toml` lists the mise tools and packages only that host needs.
+  `dfm mise add` edits it, and creates whatever the host is missing: its folder, `install.conf.yaml`,
+  `host.toml` and the link. Every `install.conf.yaml` ends with `dfm install mise`, which installs what
+  the file lists.
 
 ## Lifecycle hooks (`before.d` / `after.d`)
 
