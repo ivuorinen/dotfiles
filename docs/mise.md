@@ -52,22 +52,44 @@ a system or Homebrew path.
 | `mise doctor`           | Diagnose activation / PATH problems (alias `dr`) |
 | `mise self-update`      | Update mise itself                               |
 
-## Adding a tool
+## Adding, removing and updating: `dfm mise`
 
-1. Add the pinned entry under the right group in
-   `config/mise/config.toml` (use a backend prefix if it is not in the
-   default registry). A tool with options is a `[tools.<name>]` table at
-   the end of the file, and its `postinstall` command is a script,
-   `scripts/postinstall-<tool>.sh`.
-2. Run `mise install`.
-3. If a shell completion or alias is needed, wire it in `config/alias`
-   or `config/fish/`.
+`dfm mise` edits the config through mise and installs or uninstalls in the same
+step. It works on this machine's `hosts/<host>/config/mise/conf.d/host.toml`;
+`-g` / `--global` picks the config every host shares instead.
 
-A tool or package only one machine needs goes in
-`hosts/<host>/config/mise/conf.d/host.toml` instead; `./install --links` links it
-into place. A full install's mise step runs before host overlays, so that host's
-`install.conf.yaml` runs `dfm install mise`, which applies both, again after the
-link.
+| Command                   | Does                                                         |
+|---------------------------|--------------------------------------------------------------|
+| `dfm mise add <name>…`    | Add to the config and install; a tool gets an exact version  |
+| `dfm mise remove <name>…` | Remove from the config, and uninstall                        |
+| `dfm mise update [name…]` | Update everything this host's file lists, or only the named  |
+| `dfm mise outdated`       | List what has an update                                      |
+| `dfm mise status`         | List the declared packages; exit 1 if one differs            |
+| `dfm mise apply`          | Install every declared package and tool (`dfm install mise`) |
+
+A name starting with `brew:`, `brew-cask:`, `apt:` or `dnf:` is a package;
+anything else is a tool, with a backend prefix if it is not in mise's default
+registry. `add`, `remove`, `update` and `apply` take `-n` / `--dry-run`.
+
+- **First use on a machine.** `add`, `remove` and `update` create what the host
+  is missing: its folder, `install.conf.yaml` with the `dfm install mise` step,
+  `host.toml` and its link. Commit the files they name.
+- **Shared tools.** `config.toml` overrides `host.toml`, so a tool it has can
+  only be changed with `--global`. `update --global` leaves exact pins alone
+  unless you name the tool: Renovate moves them, and holds some back (Python).
+  After `add --global`, move the new entry under its group in the file.
+- **Uninstalling.** A tool stays when another project's config needs it, and a
+  formula when something else still does. apt and dnf packages are never
+  uninstalled; `remove` prints the command. A cask that installed a pkg has to
+  be uninstalled by hand, and `remove` says so.
+
+A tool with options is a `[tools.<name>]` table at the end of `config.toml`,
+added by hand, and its `postinstall` command is a script,
+`scripts/postinstall-<tool>.sh`; run `dfm mise apply` afterwards. If a tool needs
+a shell completion or alias, wire it in `config/alias` or `config/fish/`.
+
+A full install's mise step runs before the host overlays, so each host's
+`install.conf.yaml` runs `dfm install mise` again after linking `host.toml`.
 
 ## Homebrew formulae and casks via mise (bootstrap packages)
 
@@ -83,12 +105,9 @@ anything Homebrew already installed counts as installed. On Intel Macs mise
 skips the formulae (its brew manager is Apple-silicon only) and still
 installs the casks.
 
-| Command                                  | Does                                                |
-|------------------------------------------|-----------------------------------------------------|
-| `dfm packages status`                    | List the declared packages; exit 1 if one differs   |
-| `dfm packages apply`                     | Install what is missing (apt and dnf through sudo)  |
-| `dfm packages upgrade`                   | Upgrade the declared packages that are installed    |
-| `mise bootstrap packages import -m brew` | Record installed formulae in `[bootstrap.packages]` |
+`dfm mise` adds, removes and updates them (above).
+`mise bootstrap packages import -m brew` records the formulae already installed
+in `[bootstrap.packages]`.
 
 > **Do not run `mise bootstrap packages prune`.** It removes every formula
 > and cask no mise config declares, phpenv's PHP versions and extensions
@@ -114,9 +133,9 @@ platform environment, and mise skips the entries whose manager is not on
 `PATH`, so one list serves both distros. Tools already pinned in
 `[tools]` are not repeated there.
 
-`dfm packages apply` and `dfm install mise` (part of `dfm install all`) install
-them through sudo; a user without sudo rights gets a warning instead of a
-prompt that cannot succeed.
+`dfm install mise` (part of `dfm install all`) and `dfm mise` install them
+through sudo; a user without sudo rights gets a warning instead of a prompt
+that cannot succeed.
 
 ## macOS defaults
 

@@ -4,15 +4,16 @@
 # backend provides. mise reads this file only in the `linux` platform
 # environment (`auto_env = true` in ../../miserc.toml), and on each distro it
 # skips the entries whose manager is not on PATH, so one list serves both.
-# Applied by `dfm packages apply` and `dfm install mise` (part of `dfm install
-# all`), both through sudo; hosts where the user has no sudo rights skip them.
+# Edited by `dfm mise add --global` and `remove --global`, and applied through
+# sudo by `dfm install mise` (part of `dfm install all`); hosts where the user
+# has no sudo rights skip them.
 #
 # Tools pinned in [tools] in ../../config.toml (cmake, jq, shellcheck, tmux)
 # are not repeated here: a distro copy runs instead of the pinned one whenever
 # it comes first on PATH.
 #
 # "latest" accepts any installed version: apply installs what is missing and
-# never upgrades. `mise bootstrap packages upgrade` updates installed ones.
+# never upgrades. `dfm mise update --global` updates installed ones.
 
 [bootstrap.packages]
 # Build essentials

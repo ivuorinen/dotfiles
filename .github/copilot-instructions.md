@@ -112,7 +112,8 @@ colours are the terminal's ANSI names.
   Sourced by `dfm` and most scripts in `local/bin/`.
 - **`local/bin/dfm`** — the main dotfiles manager script. Key sub-commands:
   - `dfm install all` — Xcode CLI tools, `mise bootstrap`, the mise tools, fonts (Linux), cheat DBs, gh extensions
-  - `dfm packages apply` / `status` / `upgrade` — apt, dnf and macOS Homebrew packages through mise
+  - `dfm mise add` / `remove` / `update` / `outdated` / `status` / `apply` — mise tools and apt, dnf and macOS
+    Homebrew packages, for this host or with `--global` for all
   - `dfm dotfiles fmt` / `dfm dotfiles shfmt` — run `mise run fix` and the prek `shfmt` hook / the hook alone
   - `dfm dotfiles reset-nvim` — delete nvim's XDG data, state, cache and config, relink it
   - `dfm helpers docs-all` — regenerate generated docs under `docs/`

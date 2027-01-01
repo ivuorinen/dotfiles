@@ -3,8 +3,8 @@
 # the `brew` CLI. mise pours formulae into the canonical Homebrew prefix
 # (/opt/homebrew) and installs casks from Homebrew's API, so paths match a
 # native install, and anything Homebrew already installed counts as installed.
-# Applied by `dfm packages apply` and `dfm install mise` (part of `dfm install
-# all`).
+# Edited by `dfm mise add --global` and `remove --global`, and applied by
+# `dfm install mise` (part of `dfm install all`).
 #
 # macOS only: this file loads in the `macos` platform environment, which
 # `auto_env = true` in ../../miserc.toml turns on. Linux hosts take their

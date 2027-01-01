@@ -270,12 +270,12 @@ dfm_check()
 
     packages)
       # Every package mise declares for this host: apt or dnf on Linux,
-      # Homebrew formulae and casks on macOS (dfm packages).
+      # Homebrew formulae and casks on macOS (dfm mise).
       msgr run "Checking the declared packages..."
-      if "$DFM" packages status > /dev/null; then
+      if "$DFM" mise status > /dev/null; then
         msgr yay "All declared packages installed"
       else
-        msgr err "Some declared packages differ — see '$SCRIPT packages status', then run '$SCRIPT packages apply'"
+        msgr err "Some declared packages differ — see '$SCRIPT mise status', then run '$SCRIPT mise apply'"
         return 1
       fi
       ;;
