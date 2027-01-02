@@ -5,10 +5,11 @@ require 'utils'
 -- ╰─────────────────────────────────────────────────────────╯
 
 -- ── Splits ──────────────────────────────────────────────────────────
-K.n('<C-w>,', '<cmd>vertical resize -10<CR>', { desc = 'V Resize -' })
-K.n('<C-w>.', '<cmd>vertical resize +10<CR>', { desc = 'V Resize +' })
-K.n('<C-w>-', '<cmd>resize -10<CR>', { desc = 'H Resize -' })
-K.n('<C-w>+', '<cmd>resize +10<CR>', { desc = 'H Resize +' })
+-- Built-in resizes, by 10 instead of 1 when no count is given.
+K.n('<C-w>,', "v:count ? '<C-w><' : '10<C-w><'", { desc = 'V Resize -', expr = true })
+K.n('<C-w>.', "v:count ? '<C-w>>' : '10<C-w>>'", { desc = 'V Resize +', expr = true })
+K.n('<C-w>-', "v:count ? '<C-w>-' : '10<C-w>-'", { desc = 'H Resize -', expr = true })
+K.n('<C-w>+', "v:count ? '<C-w>+' : '10<C-w>+'", { desc = 'H Resize +', expr = true })
 
 -- ── Deal with word wrap ─────────────────────────────────────────────
 K.n('k', "v:count == 0 ? 'gk' : 'k'", { desc = 'Move up', noremap = true, expr = true })
