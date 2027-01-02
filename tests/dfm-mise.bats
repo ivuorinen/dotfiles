@@ -628,6 +628,17 @@ brew uninstall --formula wget (HOMEBREW_NO_AUTOREMOVE=1)"
   assert_equal "$(changes | tail -n 1)" "mise bootstrap packages prune --manager brew-cask --dry-run"
 }
 
+# prune lists neither a cask that is not installed nor one another config still
+# declares, so the message cannot claim the first.
+@test "dfm mise remove: says that another config may keep the cask" {
+  ready_host
+  echo '"brew-cask:iterm2" = "latest"' >> "$HOST_TOML"
+  prune_says ''
+  run_mise remove brew-cask:iterm2
+  assert_success
+  assert_output --partial "iterm2 stays: it is not installed, or another config still declares it"
+}
+
 @test "dfm mise remove: a cask that is not installed prunes no other cask" {
   local line
   for line in 'remove brew-cask:iterm2-beta@3.7' 'remove brew-cask:iterm2@beta@3.7'; do

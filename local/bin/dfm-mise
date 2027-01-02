@@ -455,7 +455,7 @@ uninstall_cask()
       msgr warn "$token is still installed: $(grep -F "brew-cask:$token: skipped:" <<< "$plan")"
       return 1
       ;;
-    *) msgr nested "$token is not installed" ;;
+    *) msgr nested "$token stays: it is not installed, or another config still declares it" ;;
   esac
 }
 
