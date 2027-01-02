@@ -319,11 +319,30 @@ from_config()
   awk -v file="$file" '{ for (i = 2; i <= NF; i++) if ($i == file) { print; next } }'
 }
 
-# The packages host.toml declares, one per line.
+# mise ignores the pin of a package named in an upgrade, and cannot move one in
+# the config. Upgrading a pinned package would leave the config saying otherwise.
+not_pinned()
+{
+  local file pin
+  file=$(repo_file "$1")
+  # mise prints a string as it is, and a table as key = "value" lines.
+  pin=$(mise config get -f "$file" "bootstrap.packages.\"$1\"" 2> /dev/null \
+    | sed -n -e '/ = /!p' -e 's/^version = "\(.*\)"$/\1/p')
+  [[ -z "$pin" || "$pin" == latest ]] && return 0
+  msgr warn "$1 is pinned to $pin in $(in_repo "$file"): change it there, then run $SCRIPT mise apply"
+  return 1
+}
+
+# The packages of host.toml an upgrade may name, one per line. Why one is left
+# out goes to stderr, because the callers read stdout as names.
 host_packages()
 {
-  mise config get -f "$host_toml" bootstrap.packages 2> /dev/null \
-    | sed -n 's/^\[*"\([^"]*\)".*/\1/p'
+  local name list
+  list=$(mise config get -f "$host_toml" bootstrap.packages 2> /dev/null \
+    | sed -n 's/^\[*"\([^"]*\)".*/\1/p')
+  for name in $list; do
+    not_overridden "$name" >&2 && not_pinned "$name" >&2 && printf '%s\n' "$name"
+  done
 }
 
 # NAME without the version, which starts at the first @ that does not follow a
@@ -487,10 +506,12 @@ update()
     for name in "${names[@]}"; do
       if ! not_overridden "$name" || ! need_entry "$name"; then
         rc=1
-      elif is_package "$name"; then
+      elif ! is_package "$name"; then
+        tools+=("$name")
+      elif not_pinned "$name"; then
         packages+=("$name")
       else
-        tools+=("$name")
+        rc=1
       fi
     done
   else

@@ -80,6 +80,9 @@ registry. `add`, `remove`, `update` and `apply` take `-n` / `--dry-run`.
   Without names it covers every declared package, those in `host.toml` too, and
   so does `outdated --global`. After `add --global`, move the new entry under
   its group in the file.
+- **Pinned packages.** `update` never takes a package past a version set in the
+  config, and says which ones it left: mise cannot move a package's pin. Change
+  it in the file, then run `dfm mise apply`.
 - **Uninstalling.** A tool stays when another project's config needs it, and a
   formula when something else still does. apt and dnf packages are never
   uninstalled; `remove` prints the command. A cask that installed a pkg has to

@@ -74,9 +74,15 @@ case "$*" in
     fi
     name=${5#*\"}
     name=${name%\"}
-    grep -qE "^\"?$name\"? = " "$4" && exit 0
-    echo "mise ERROR Key not found: $5 in $4" >&2
-    exit 1
+    if ! value=$(grep -E "^\"?$name\"? = " "$4"); then
+      echo "mise ERROR Key not found: $5 in $4" >&2
+      exit 1
+    fi
+    # As mise prints it: a string without quotes, a table as key = "value".
+    case "$value" in
+      *" = {"*) echo "$value" | sed 's/.* = { \(.*\) }/\1/' ;;
+      *) echo "$value" | sed 's/.* = "\(.*\)"/\1/' ;;
+    esac
     ;;
   "ls "* | "outdated "*) cat "$STUB_DIR/$1" 2> /dev/null || : ;;
   *" prune "*"--dry-run"*) cat "$STUB_DIR/prune" 2> /dev/null || : ;;
@@ -702,6 +708,48 @@ mise bootstrap packages upgrade --yes brew:wget"
   assert_failure 1
   assert_output --partial "overrides host.toml"
   assert_equal "$(changes)" ""
+}
+
+# mise ignores the pin of a package named in the call, and dfm names them all.
+@test "dfm mise update: a pinned package is not upgraded past its pin" {
+  local file=hosts/testhost/config/mise/conf.d/host.toml
+  ready_host
+  mise_lists_tools
+  printf '"apt:htop" = "3.3.0-1"\n"dnf:htop" = { version = "3.3.0" }\n"brew:jq" = { os = "macos" }\n' >> "$HOST_TOML"
+  run_mise update
+  assert_success
+  assert_line --partial "apt:htop is pinned to 3.3.0-1 in $file"
+  assert_line --partial "dnf:htop is pinned to 3.3.0 in $file"
+  assert_equal "$(changes | tail -n 1)" "mise bootstrap packages upgrade --yes brew:wget brew:jq"
+
+  : > "$CALLS"
+  run_mise update apt:htop brew:wget
+  assert_failure 1
+  assert_line --partial "apt:htop is pinned to 3.3.0-1 in $file"
+  assert_equal "$(changes)" "mise bootstrap packages upgrade --yes brew:wget"
+
+  : > "$CALLS"
+  run_mise outdated
+  assert_success
+  assert_equal "$(changes)" "mise bootstrap packages upgrade --dry-run brew:wget brew:jq"
+
+  : > "$CALLS"
+  file=config/mise/conf.d/system-packages/mise.linux.toml
+  printf '[bootstrap.packages]\n"apt:curl" = "8.5.0-2"\n' > "$FAKE/$file"
+  run_mise update --global apt:curl
+  assert_failure 1
+  assert_line --partial "apt:curl is pinned to 8.5.0-2 in $file"
+  assert_equal "$(changes)" ""
+}
+
+@test "dfm mise update: leaves out a package the shared config overrides" {
+  ready_host
+  mise_lists_tools
+  echo '"brew:tree" = "latest"' >> "$HOST_TOML"
+  run_mise update
+  assert_success
+  assert_line --partial "brew:tree is in config/mise/conf.d/brew/mise.macos.toml, which overrides host.toml; use --global"
+  assert_equal "$(changes | tail -n 1)" "mise bootstrap packages upgrade --yes brew:wget"
 }
 
 @test "dfm mise update: a host with no entries is set up, and mise upgrades nothing" {
