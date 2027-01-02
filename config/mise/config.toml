@@ -154,7 +154,7 @@ herdr = "0.9.5"
 # Test runners & git hooks
 bats = "1.14.0"
 lefthook = "2.3.3"
-prek = "0.5.12"
+prek = "0.6.2"
 shellspec = "0.28.1"
 
 # Linters & formatters (biome, mermaid-validate: end of file)
