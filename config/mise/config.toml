@@ -140,7 +140,7 @@ tree-sitter = "0.27.3"
 "github:wakatime/wakatime-cli" = "2.28.5"
 
 # AI & coding agents (graphify: end of file)
-"npm:ccusage" = "20.1.4"
+"npm:ccusage" = "20.1.7"
 codex = "0.179.0"
 copilot = "1.0.129"
 "npm:@vshulcz/deja-vu" = "0.26.3"
