@@ -195,20 +195,23 @@ setup()
   assert_output --partial "params"
 }
 
-# Package management is one section, `dfm packages`, over mise's bootstrap
-# packages; the apt and brew sections are gone.
-@test "bare dfm lists the packages section and no apt or brew section" {
+# Tools and packages are one section, `dfm mise`; the apt, brew and packages
+# sections are gone.
+@test "bare dfm lists the mise section and no apt, brew or packages section" {
   run bash local/bin/dfm
   assert_success
-  assert_output --partial "dfm packages <command>"
+  assert_output --partial "dfm mise <command>"
   refute_output --partial "dfm apt "
   refute_output --partial "dfm brew "
+  refute_output --partial "dfm packages "
 }
 
-@test "dfm apt and dfm brew are unknown sections" {
+@test "dfm apt, dfm brew and dfm packages are unknown sections" {
   run bash local/bin/dfm apt
   assert_failure 2
   run bash local/bin/dfm brew install
+  assert_failure 2
+  run bash local/bin/dfm packages status
   assert_failure 2
 }
 

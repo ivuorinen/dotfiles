@@ -53,7 +53,7 @@ fi
 # Sections listed in the top-level help, in display order. `tests` is
 # intentionally omitted — it is an internal visual-test helper, still
 # reachable as `dfm tests` because dfm-tests exists on disk.
-DFM_SECTIONS=(install packages secrets ssh cleanup check dotfiles docs scripts helpers theme)
+DFM_SECTIONS=(install mise secrets ssh cleanup check dotfiles docs scripts helpers theme)
 
 # Display main usage information: every section's menu, rendered here from
 # its #USAGE block (dfm_menu) rather than by running each dfm-* — one

@@ -1,0 +1,670 @@
+#!/usr/bin/env bash
+#USAGE cmd "mise" help="Add, remove and update mise tools and system packages" {
+#USAGE   cmd "add" help="Add tools or packages to this host and install them" {
+#USAGE     arg "<name>" help="Tool (jq, npm:prettier@3) or package (brew:, brew-cask:, apt:, dnf:)" var=#true
+#USAGE     flag "-g --global" help="Use the config every host shares"
+#USAGE     flag "-n --dry-run" help="Show what would change without changing it"
+#USAGE   }
+#USAGE   cmd "remove" help="Remove tools or packages from this host and uninstall them" {
+#USAGE     arg "<name>" help="Name as the config spells it" var=#true
+#USAGE     flag "-g --global" help="Use the config every host shares"
+#USAGE     flag "-n --dry-run" help="Show what would change without changing it"
+#USAGE   }
+#USAGE   cmd "update" help="Update this host's tools and packages, or only the named ones" {
+#USAGE     arg "[name]" help="Name as the config spells it" var=#true
+#USAGE     flag "-g --global" help="Use the config every host shares; only a named tool gets a new pin"
+#USAGE     flag "-n --dry-run" help="Show what would change without changing it"
+#USAGE   }
+#USAGE   cmd "outdated" help="List this host's tools and packages that have an update" {
+#USAGE     flag "-g --global" help="Use the config every host shares"
+#USAGE   }
+#USAGE   cmd "status" help="List the declared packages; exit 1 when one differs from the config"
+#USAGE   cmd "apply" help="Install every declared package and tool (dfm install mise)" {
+#USAGE     flag "-n --dry-run" help="Show what would change without changing it"
+#USAGE   }
+#USAGE }
+#
+# @description Add, remove and update mise tools and system packages (dfm mise)
+# dfm mise — mise tools, and the packages `mise bootstrap packages` installs:
+# apt and dnf, and Homebrew formulae and casks on macOS, which mise installs
+# without the brew CLI. mise skips a manager the host lacks.
+#
+# mise makes every config edit, so there is no TOML parser here.
+#
+# `prune` is deliberately not offered: it uninstalls every formula and cask no
+# mise config declares, which includes phpenv's PHP versions.
+#
+# vim: ft=bash ts=2 sw=2 et
+# shellcheck source-path=$HOME/.dotfiles/local/bin
+
+_dfm_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+# shellcheck source=local/bin/dfm-lib
+source "$_dfm_dir/dfm-lib" || {
+  echo "${0##*/}: cannot load dfm-lib (broken install?)" >&2
+  exit 1
+}
+dfm_bootstrap_for "$@"
+
+# mise reads and writes its config through this link to the repo's config/mise.
+# A write through it counts as the global config, so mise.lock follows.
+MISE_DIR="$HOME/.config/mise"
+
+global=0
+dry_run=0
+# What mise gets on every call that changes something: --yes or --dry-run.
+go=--yes
+names=()
+# Set by find_host: this host's name, its host.toml, and the link mise reads.
+host=""
+host_toml=""
+link="$MISE_DIR/conf.d/host.toml"
+
+wrong_usage()
+{
+  msgr err "$1"
+  dfm_menu "$0" >&2
+  exit 2
+}
+
+# parse_args COMMAND "WHAT IT TAKES" [ARG...] — sets the variables above.
+parse_args()
+{
+  local command=$1 takes=$2 arg kind
+  shift 2
+  for arg in "$@"; do
+    case "$arg" in
+      -g | --global) kind=global ;;
+      -n | --dry-run) kind=dry_run ;;
+      "" | -* | *[[:space:]\"\'\\]*) wrong_usage "$SCRIPT mise $command: not a flag or a name: '$arg'" ;;
+      *) kind=name ;;
+    esac
+    [[ " $takes " == *" $kind "* ]] || wrong_usage "$SCRIPT mise $command does not take '$arg'"
+    case "$kind" in
+      global) global=1 ;;
+      dry_run)
+        dry_run=1
+        go=--dry-run
+        ;;
+      name) names+=("$arg") ;;
+    esac
+  done
+}
+
+need_mise()
+{
+  command -v mise > /dev/null 2>&1 && return 0
+  msgr err "mise not found; run '$SCRIPT install mise' first"
+  return 1
+}
+
+# For the commands that read or edit a config file.
+need_config()
+{
+  need_mise || return 1
+  [[ "$MISE_DIR" -ef "$DOTFILES/config/mise" ]] && return 0
+  msgr err "$MISE_DIR is not a link to $DOTFILES/config/mise; run ./install --links first"
+  return 1
+}
+
+# apt and dnf install through sudo. A user without sudo rights (a shared
+# server) gets a warning instead of a prompt that cannot succeed. is-sudoer
+# never prompts.
+can_install_packages()
+{
+  "$DOTFILES/local/bin/is-sudoer" && return 0
+  msgr warn "$1: $(id -un) has no sudo rights, which the system package managers need"
+  return 1
+}
+
+# ── This host's files ────────────────────────────────────────
+
+# PATH as the repo names it.
+in_repo()
+{
+  printf '%s\n' "${1#"$DOTFILES"/}"
+}
+
+wrote()
+{
+  msgr nested "Wrote $(in_repo "$1"): commit it"
+}
+
+# The name ./install looks for under hosts/.
+find_host()
+{
+  host=$(hostname -s)
+  case "$host" in
+    "" | */*)
+      msgr err "hostname -s says '$host', which cannot name a folder under hosts/"
+      return 1
+      ;;
+  esac
+  host_toml="$HOSTFILES/$host/config/mise/conf.d/host.toml"
+}
+
+# Create the overlay ./install runs for this host, and give it the step that
+# installs what host.toml lists. What the file already has stays as it is.
+ensure_overlay()
+{
+  local overlay="$HOSTFILES/$host/install.conf.yaml"
+  if [[ ! -s "$overlay" ]]; then
+    if ((dry_run)); then
+      msgr nested "Would create $(in_repo "$overlay")"
+      return 0
+    fi
+    mkdir -p "${overlay%/*}" || return 1
+    cat > "$overlay" << EOF || return 1
+---
+# ./install runs tools/dotbot-defaults.yaml ahead of this file.
+- shell:
+    - echo "Configuring $host"
+- link:
+    ~/.config/:
+      glob: true
+      force: true
+      path: hosts/$host/config/**
+EOF
+  fi
+  # The item has to start with the command: a step that only prints its name
+  # installs nothing. A spelling missed here costs a second step, which is safe.
+  grep -qE '^ *- +"?(bash +)?[^ #]*dfm install mise' "$overlay" && return 0
+  # A step after YAML's end marker is a syntax error.
+  if grep -q '^\.\.\.' "$overlay"; then
+    msgr err "delete the '...' line in $(in_repo "$overlay"), so the 'dfm install mise' step can follow"
+    return 1
+  fi
+  if ((dry_run)); then
+    msgr nested "Would add the 'dfm install mise' step to $(in_repo "$overlay")"
+    return 0
+  fi
+  # A file without a final newline would join its last line to the new step.
+  [[ -z $(tail -c 1 "$overlay") ]] || echo >> "$overlay"
+  cat >> "$overlay" << 'EOF' || return 1
+- shell:
+    # A full install's mise step runs before this overlay, so it never saw the
+    # host.toml linked above. ./install --links skips shell steps.
+    - bash local/bin/dfm install mise
+EOF
+  wrote "$overlay"
+}
+
+ensure_host_toml()
+{
+  [[ -s "$host_toml" ]] && return 0
+  if ((dry_run)); then
+    msgr nested "Would create $(in_repo "$host_toml")"
+    return 0
+  fi
+  mkdir -p "${host_toml%/*}" || return 1
+  # mise keeps the comment on top only when a table follows it.
+  cat > "$host_toml" << 'EOF' || return 1
+# mise tools and packages only this host needs (dfm mise add). dotbot links this
+# onto the gitignored config/mise/conf.d/host.toml through the ~/.config/mise
+# symlink.
+
+[tools]
+EOF
+  wrote "$host_toml"
+}
+
+# A file in the link's place may hold entries nobody else has.
+link_is_free()
+{
+  [[ -L "$link" || ! -e "$link" ]] && return 0
+  msgr err "$link is a file, not a link: move its entries to $(in_repo "$host_toml") and delete it"
+  return 1
+}
+
+# The link `./install --links` makes.
+ensure_link()
+{
+  [[ "$link" -ef "$host_toml" ]] && return 0
+  link_is_free || return 1
+  if ((dry_run)); then
+    msgr nested "Would link $link"
+    return 0
+  fi
+  ln -sfn "$host_toml" "$link" || return 1
+  msgr nested "Linked $link"
+}
+
+setup_host()
+{
+  find_host && link_is_free && ensure_overlay && ensure_host_toml && ensure_link
+}
+
+# ── Config entries ───────────────────────────────────────────
+
+is_package()
+{
+  case "$1" in
+    brew:* | brew-cask:* | apt:* | dnf:*) return 0 ;;
+  esac
+  return 1
+}
+
+# The shared file NAME belongs in, under config/mise.
+shared_file()
+{
+  case "$1" in
+    brew:* | brew-cask:*) echo "conf.d/brew/mise.macos.toml" ;;
+    apt:* | dnf:*) echo "conf.d/system-packages/mise.linux.toml" ;;
+    *) echo "config.toml" ;;
+  esac
+}
+
+# The file to hand mise when it edits NAME's entry.
+mise_file()
+{
+  if ((global)); then
+    printf '%s\n' "$MISE_DIR/$(shared_file "$1")"
+  else
+    printf '%s\n' "$link"
+  fi
+}
+
+# The same file in the repo, which is there before the link is.
+repo_file()
+{
+  if ((global)); then
+    printf '%s\n' "$DOTFILES/config/mise/$(shared_file "$1")"
+  else
+    printf '%s\n' "$host_toml"
+  fi
+}
+
+# config_get FILE KEY — print what FILE has under KEY. Returns 1 when it has no
+# such key, and 2 with mise's message when mise cannot read the file: an empty
+# answer alone does not tell them apart.
+config_get()
+{
+  local error
+  # The value leaves through 3, because the capture takes stdout.
+  {
+    error=$(mise config get -f "$1" "$2" 2>&1 >&3 3>&-)
+  } 3>&1 && return 0
+  [[ ! -e "$1" || "$error" == *"Key not found"* ]] && return 1
+  msgr err "mise cannot read $(in_repo "$1")" >&2
+  printf '%s\n' "$error" >&2
+  return 2
+}
+
+# declared FILE NAME — does FILE have an entry for NAME? Returns as config_get.
+declared()
+{
+  local table=tools
+  is_package "$2" && table=bootstrap.packages
+  config_get "$1" "$table.\"$2\"" > /dev/null
+}
+
+# mise reports success for an entry that is not there, so ask first.
+need_entry()
+{
+  local file rc=0
+  file=$(repo_file "$1")
+  declared "$file" "$1" || rc=$?
+  ((rc == 1)) && msgr err "$1 is not in $(in_repo "$file")"
+  return "$rc"
+}
+
+# A host entry for something the shared config also has does nothing, and mise
+# upgrades the shared one. Returns 2 when mise cannot read the shared config.
+not_overridden()
+{
+  ((global)) && return 0
+  local shared rc=0
+  shared="config/mise/$(shared_file "$1")"
+  declared "$DOTFILES/$shared" "$1" || rc=$?
+  case "$rc" in
+    0) msgr err "$1 is in $shared, which overrides host.toml; use --global" ;;
+    1) return 0 ;;
+    *) return 2 ;;
+  esac
+  return 1
+}
+
+# Keep the rows of a mise table whose source column is the chosen file.
+from_config()
+{
+  # shellcheck disable=SC2088 # mise prints a literal ~
+  local file="~/.config/mise/conf.d/host.toml"
+  # shellcheck disable=SC2088
+  ((global)) && file="~/.config/mise/config.toml"
+  awk -v file="$file" '{ for (i = 2; i <= NF; i++) if ($i == file) { print; next } }'
+}
+
+# mise ignores the pin of a package named in an upgrade, and cannot move one in
+# the config. Upgrading a pinned package would leave the config saying otherwise.
+# Returns 2 when the lookup fails, which says nothing about the pin.
+not_pinned()
+{
+  local file entry pin
+  file=$(repo_file "$1")
+  entry=$(config_get "$file" "bootstrap.packages.\"$1\"") || return 2
+  # mise prints a string as it is, and a table as key = "value" lines.
+  pin=$(sed -n -e '/ = /!p' -e 's/^version = "\(.*\)"$/\1/p' <<< "$entry")
+  [[ -z "$pin" || "$pin" == latest ]] && return 0
+  msgr warn "$1 is pinned to $pin in $(in_repo "$file"): change it there, then run $SCRIPT mise apply"
+  return 1
+}
+
+# The packages of host.toml an upgrade may name, one per line. Why one is left
+# out goes to stderr, because the callers read stdout as names. Returns 1 when
+# mise could not look one up.
+host_packages()
+{
+  local name table list left_out rc=0
+  table=$(config_get "$host_toml" bootstrap.packages) || rc=$?
+  # Without the table there is nothing to list.
+  ((rc)) && return $((rc - 1))
+  list=$(sed -n 's/^\[*"\([^"]*\)".*/\1/p' <<< "$table")
+  for name in $list; do
+    left_out=0
+    {
+      not_overridden "$name" && not_pinned "$name"
+    } >&2 || left_out=$?
+    case "$left_out" in
+      0) printf '%s\n' "$name" ;;
+      2) rc=1 ;;
+    esac
+  done
+  return "$rc"
+}
+
+# NAME without the version, which starts at the first @ that does not follow a
+# colon: npm:@scope/pkg@1.0 is the entry npm:@scope/pkg, and dnf:@group has no
+# version. The @ in a Homebrew name (brew:postgresql@17) is part of it.
+without_version()
+{
+  local head=$1
+  case "$1" in
+    brew:* | brew-cask:*) ;;
+    # The pattern takes the character before the @ too, so put it back.
+    *[!:]@*)
+      head=${1%%[!:]@*}
+      head=${1:0:${#head}+1}
+      ;;
+  esac
+  printf '%s\n' "$head"
+}
+
+# ── Commands ─────────────────────────────────────────────────
+
+add_one()
+{
+  local name=$1 file
+  not_overridden "$(without_version "$name")" || return 1
+  file=$(mise_file "$name")
+  if ! is_package "$name"; then
+    mise use "$go" --pin --path "$file" "$name"
+    return
+  fi
+  if ((dry_run)); then
+    mise bootstrap packages use --dry-run --path "$file" "$name"
+    return
+  fi
+  # mise writes the entry before it installs, so a mistyped name would stay in
+  # the file. The dry run fails on one and writes nothing.
+  mise bootstrap packages use --dry-run --path "$file" "$name" > /dev/null || return 1
+  if can_install_packages "Adding $name without installing it"; then
+    mise bootstrap packages use --yes --path "$file" "$name"
+  else
+    mise bootstrap packages use --yes --no-install --path "$file" "$name"
+  fi
+}
+
+need_brew()
+{
+  command -v brew > /dev/null 2>&1 && return 0
+  msgr warn "$1 is still installed: uninstalling it needs the brew CLI"
+  return 1
+}
+
+# would_prune ENTRY PLAN — does the prune dry run PLAN list ENTRY? A line reads
+# "remove brew:php@8.1@8.1.34": the version follows the last @, because a name
+# can hold one too, and php is not php@8.1.
+would_prune()
+{
+  local line
+  while IFS= read -r line; do
+    [[ "$line" == *"remove $1@"* ]] || continue
+    line=${line##*"remove "}
+    [[ "${line%@*}" == "$1" ]] && return 0
+  done <<< "$2"
+  return 1
+}
+
+# mise cannot uninstall one formula, and its prune takes every undeclared one.
+# So ask prune what it would take, and have brew uninstall this one.
+uninstall_formula()
+{
+  local token=${1##*/} plan
+  plan=$(mise bootstrap packages prune --dry-run 2>&1) || {
+    msgr warn "$token is no longer declared, but mise could not check whether it is still needed"
+    return 1
+  }
+  if ! would_prune "brew:$token" "$plan"; then
+    msgr nested "$token stays: it is not installed, or something else still needs it"
+    return 0
+  fi
+  need_brew "$token" || return 1
+  # Autoremove could take kegs mise poured (docs/mise.md).
+  HOMEBREW_NO_AUTOREMOVE=1 brew uninstall --formula "$token"
+}
+
+# Only mise can uninstall a cask it installed, and its prune takes every
+# undeclared one. It does not ask first when stderr is no terminal or its yes
+# setting is on, so run it only when this cask is all it would take.
+uninstall_cask()
+{
+  local token=${1##*/} plan removals
+  plan=$(mise bootstrap packages prune --manager brew-cask --dry-run 2>&1) || {
+    msgr warn "$token is no longer declared, but mise could not check whether it can uninstall it"
+    return 1
+  }
+  if would_prune "brew-cask:$token" "$plan"; then
+    removals=$(grep -F 'remove brew-cask:' <<< "$plan")
+    if [[ "$removals" == *$'\n'* ]]; then
+      msgr warn "$token is still installed: mise can only uninstall all of these together"
+      printf '%s\n' "$removals"
+      msgr nested "To uninstall them: mise bootstrap packages prune --manager brew-cask"
+      return 1
+    fi
+    mise bootstrap packages prune --manager brew-cask
+    return
+  fi
+  case "$plan" in
+    *"brew-cask:$token: skipped: Homebrew owns this cask"*)
+      need_brew "$token" && brew uninstall --cask "$token"
+      ;;
+    *"brew-cask:$token: skipped:"*)
+      msgr warn "$token is still installed: $(grep -F "brew-cask:$token: skipped:" <<< "$plan")"
+      return 1
+      ;;
+    *) msgr nested "$token stays: it is not installed, or another config still declares it" ;;
+  esac
+}
+
+# mise has no dry run for either of its remove commands.
+would_remove()
+{
+  local entry
+  entry="$1 from $(in_repo "$(repo_file "$1")")"
+  case "$1" in
+    brew:*) msgr nested "Would remove $entry, then uninstall it unless something else needs it" ;;
+    brew-cask:*) msgr nested "Would remove $entry, then uninstall it if mise or Homebrew can" ;;
+    apt:* | dnf:*) msgr nested "Would remove $entry and print the command to uninstall it" ;;
+    *) msgr nested "Would remove $entry, then uninstall it unless another project needs it" ;;
+  esac
+}
+
+remove_one()
+{
+  local name=$1 package=${1#*:} file
+  need_entry "$name" || return 1
+  if ((dry_run)); then
+    would_remove "$name"
+    return 0
+  fi
+  file=$(mise_file "$name")
+  if ! is_package "$name"; then
+    # unuse prunes before it rewrites mise.lock, whose old pin then keeps the
+    # tool installed. So prune after it.
+    mise unuse --yes --no-prune --path "$file" "$name" && mise prune --yes --tools "$name"
+    return
+  fi
+  mise config unset -f "$file" "bootstrap.packages.\"$name\"" || return 1
+  msgr nested "Removed $name from $(in_repo "$(repo_file "$name")")"
+  case "$name" in
+    brew:*) uninstall_formula "$package" ;;
+    brew-cask:*) uninstall_cask "$package" ;;
+    apt:*) msgr nested "To uninstall it: sudo apt-get remove $package" ;;
+    dnf:*) msgr nested "To uninstall it: sudo dnf remove $package" ;;
+  esac
+}
+
+# The named entries, or everything the chosen config declares. mise reads an
+# empty list as "everything", so each call is skipped when its list is empty.
+update()
+{
+  local name list rc=0 bump=--bump tools=() packages=() every_package=0
+  if ((${#names[@]})); then
+    for name in "${names[@]}"; do
+      if ! not_overridden "$name" || ! need_entry "$name"; then
+        rc=1
+      elif ! is_package "$name"; then
+        tools+=("$name")
+      elif not_pinned "$name"; then
+        packages+=("$name")
+      else
+        rc=1
+      fi
+    done
+  else
+    list=$(mise ls --global --current --no-header) || return 1
+    while read -r name _; do
+      tools+=("$name")
+    done < <(from_config <<< "$list")
+    if ((global)); then
+      # Renovate moves the shared pins, and holds some back (Python).
+      bump=""
+      every_package=1
+    else
+      list=$(host_packages) || rc=1
+      for name in $list; do
+        packages+=("$name")
+      done
+    fi
+  fi
+
+  # Only a dry run gets here without the link, and then the tools mise listed are
+  # not this host's.
+  if ((! global)) && [[ ! "$link" -ef "$host_toml" ]]; then
+    [[ -e "$host_toml" ]] \
+      && msgr warn "mise cannot see $(in_repo "$host_toml") until it is linked; run ./install --links to preview the updates"
+    return "$rc"
+  fi
+
+  if ((${#tools[@]})); then
+    mise upgrade --global ${bump:+"$bump"} "$go" "${tools[@]}" || rc=1
+  fi
+  if ((${#packages[@]} || every_package)) && can_install_packages "Skipping the packages"; then
+    mise bootstrap packages upgrade "$go" "${packages[@]}" || rc=1
+  fi
+  return "$rc"
+}
+
+outdated()
+{
+  local name list rc=0 packages=()
+  if ((! global)); then
+    find_host && link_is_free || return 1
+    if [[ ! -e "$host_toml" ]]; then
+      msgr nested "$(in_repo "$host_toml") does not exist, so this host has nothing of its own"
+      return 0
+    fi
+    ensure_link || return 1
+    list=$(host_packages) || rc=1
+    for name in $list; do
+      packages+=("$name")
+    done
+  fi
+
+  if list=$(mise outdated --global --bump --no-header); then
+    list=$(from_config <<< "$list")
+    if [[ -n "$list" ]]; then
+      msgr msg "Tools: name, declared, installed, new pin, latest, config"
+      printf '%s\n' "$list"
+    else
+      msgr yay "No tool has an update"
+    fi
+  else
+    rc=1
+  fi
+  if ((${#packages[@]} || global)); then
+    msgr msg "Packages:"
+    mise bootstrap packages upgrade --dry-run "${packages[@]}" || rc=1
+  fi
+  return "$rc"
+}
+
+# Run FUNCTION for every name. One that fails does not stop the rest.
+each_name()
+{
+  local name rc=0
+  for name in "${names[@]}"; do
+    "$1" "$name" || rc=1
+  done
+  return "$rc"
+}
+
+dfm_mise()
+{
+  local command="${1:-}"
+  (($#)) && shift
+  case "$command" in
+    add | remove)
+      parse_args "$command" "name global dry_run" "$@"
+      ((${#names[@]})) || wrong_usage "$SCRIPT mise $command needs at least one name"
+      ;;
+    update) parse_args "$command" "name global dry_run" "$@" ;;
+    outdated) parse_args "$command" "global" "$@" ;;
+    apply) parse_args "$command" "dry_run" "$@" ;;
+    status) parse_args "$command" "" "$@" ;;
+    *)
+      dfm_fallback "$command"
+      return
+      ;;
+  esac
+
+  # In a folder with its own mise config, mise would cover that project's tools
+  # and packages too, or stop because it is not trusted.
+  cd "$HOME" || return 1
+
+  case "$command" in
+    add | remove | update)
+      need_config || return 1
+      ((global)) || setup_host || return 1
+      case "$command" in
+        add) each_name add_one ;;
+        remove) each_name remove_one ;;
+        update) update ;;
+      esac
+      ;;
+    outdated) need_config && outdated ;;
+    status)
+      need_mise || return 1
+      # --missing lists every package and exits 1 when any differs.
+      mise bootstrap packages status --missing
+      ;;
+    apply)
+      if ((dry_run)); then
+        need_mise && mise bootstrap --only packages,tools --dry-run
+      else
+        "$DFM" install mise
+      fi
+      ;;
+  esac
+}
+
+dfm_mise "$@"

@@ -19,7 +19,7 @@ section or subcommand prints an error and the menu on stderr and exits 2
 renamed command in a script or install config fails loudly. Each section
 lives in its own executable:
 
-- `local/bin/dfm-{install,brew,apt,check,dotfiles,helpers,docs,scripts,tests,secrets,ssh,cleanup,theme}`
+- `local/bin/dfm-{install,mise,check,dotfiles,helpers,docs,scripts,tests,secrets,ssh,cleanup,theme}`
   — one file per section, each carrying its own `#USAGE` subtree.
 - `local/bin/dfm-lib` — sourced (non-executable) shared library: the
   bootstrap family and the menu helpers (`menu_builder`, `dfm_menu`,
@@ -43,11 +43,13 @@ lives in its own executable:
     spec the completions are generated from; the `dfm` listing renders
     every section in-process. `dfm-docs` and `dfm-scripts` build their
     menus from `docs/*.md` and `scripts/install-*.sh` instead.
-  - Packages are one section, `dfm-packages`: `mise bootstrap packages`
-    apply/status/upgrade for every manager the host has (apt, dnf, and
-    Homebrew formulae and casks on macOS through mise, without the brew
-    CLI). mise skips managers the host lacks, so no section is tool-gated.
+  - Tools and packages are one section, `dfm-mise`. mise makes every config
+    edit, always run from `$HOME` so a project's own config stays out of it,
+    and writes through `~/.config/mise` so `mise.lock` follows. A formula
     `prune` is deliberately absent: it would uninstall phpenv's PHP.
+    `remove` only asks `prune --dry-run` whether a formula is still needed,
+    and has brew uninstall that one. It runs the cask prune only when that
+    takes the named cask and no other.
 
 Completions/docs/manpages: `scripts/install-completions.sh` stitches the
 per-section `#USAGE` fragments into one `dfm` spec (skipping `dfm`/`dfm-*`
@@ -61,8 +63,12 @@ every section. Key commands:
 - `dfm install mise` — the declared packages (skipped without sudo), then the
   tools; exits 1 when a package fails. Host overlays run it after linking
   their `host.toml`
-- `dfm packages apply` / `status` / `upgrade` — the packages mise declares
-  (`config/mise/conf.d/`); apply and upgrade skip without sudo rights
+- `dfm mise add` / `remove` / `update` / `outdated` — mise tools and
+  apt/dnf/Homebrew packages in this host's `host.toml`, or in the shared config
+  with `--global`; the first three set the host up when it has no overlay,
+  `host.toml` or link (`docs/mise.md`)
+- `dfm mise status` / `apply` — check the declared packages / run
+  `dfm install mise`
 - `dfm dotfiles fmt` / `dfm dotfiles shfmt` — run `mise run fix` and then
   the prek `shfmt` hook, or the hook alone (the commit gate's own formatter
   and flags, not a second copy)
