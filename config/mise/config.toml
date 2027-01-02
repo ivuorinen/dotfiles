@@ -204,7 +204,7 @@ trufflehog = "3.100.2"
 
 # Misc utilities
 cheat = "5.1.0"
-"github:binwiederhier/ntfy" = "2.39.0"
+"github:binwiederhier/ntfy" = "2.40.0"
 rclone = "1.76.1"
 
 # Homebrew formulae and casks live in conf.d/brew/mise.macos.toml (macOS only).
