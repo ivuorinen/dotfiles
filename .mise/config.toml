@@ -14,7 +14,7 @@ node = "26"
 biome = "2.6.3"
 editorconfig-checker = "4.0.2"
 usage = { version = "7.3.0", workflow = "publish-cli.yml" }
-"npm:prettier" = "3.9.10"
+"npm:prettier" = "3.10.3"
 "npm:markdownlint-cli" = "0.50.1"
 "npm:markdown-table-formatter" = "2.2.0"
 "npm:v8r" = "6.1.0"
