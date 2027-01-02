@@ -111,7 +111,7 @@ poppler = "latest"
 yq = "4.54.3"
 
 # Git & version control
-delta = "0.25.0"
+delta = "0.26.3"
 difftastic = "0.72.0"
 "github:git-pkgs/forge" = "0.12.0"
 "cargo:forgejo-cli" = "latest"
