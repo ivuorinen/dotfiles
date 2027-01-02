@@ -551,7 +551,7 @@ if !has('ideavim')
 
   " ── Code & LSP operations (coc.nvim) ────────────────────────────────
   " <leader>cf is defined with s:auto_format above.
-  nnoremap <silent> <C-l> :call CocActionAsync('showSignatureHelp')<CR>
+  nnoremap <silent> <leader>ch :call CocActionAsync('showSignatureHelp')<CR>
   nnoremap <silent> <leader>cci :call CocAction('showIncomingCalls')<CR>
   nnoremap <silent> <leader>cco :call CocAction('showOutgoingCalls')<CR>
   nmap <silent> <leader>cd <Plug>(coc-definition)
@@ -664,8 +664,8 @@ if !has('ideavim')
         \   'l': 'Next buf', 'n': 'New buf', 'w': 'Wipeout'},
         \ 'c': {'name': '+Code',
         \   'c': {'name': '+Calls', 'i': 'Incoming calls', 'o': 'Outgoing calls'},
-        \   'd': 'Definitions', 'f': 'Format', 'i': 'Implementations',
-        \   'p': 'Type Definition', 'r': 'Rename file',
+        \   'd': 'Definitions', 'f': 'Format', 'h': 'Signature help',
+        \   'i': 'Implementations', 'p': 'Type Definition', 'r': 'Rename file',
         \   's': 'LSP Document Symbols',
         \   'w': {'name': '+Workspace', 's': 'Workspace Symbols'}},
         \ 'p': {'name': '+Pack', 'p': 'Open plugin manager',
