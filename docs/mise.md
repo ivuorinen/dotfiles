@@ -77,7 +77,9 @@ registry. `add`, `remove`, `update` and `apply` take `-n` / `--dry-run`.
 - **Shared tools.** `config.toml` overrides `host.toml`, so a tool it has can
   only be changed with `--global`. `update --global` leaves exact pins alone
   unless you name the tool: Renovate moves them, and holds some back (Python).
-  After `add --global`, move the new entry under its group in the file.
+  Without names it covers every declared package, those in `host.toml` too, and
+  so does `outdated --global`. After `add --global`, move the new entry under
+  its group in the file.
 - **Uninstalling.** A tool stays when another project's config needs it, and a
   formula when something else still does. apt and dnf packages are never
   uninstalled; `remove` prints the command. A cask that installed a pkg has to
