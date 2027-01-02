@@ -165,7 +165,9 @@ ensure_overlay()
       path: hosts/$host/config/**
 EOF
   fi
-  grep -q '^[^#]*dfm install mise' "$overlay" && return 0
+  # The item has to start with the command: a step that only prints its name
+  # installs nothing. A spelling missed here costs a second step, which is safe.
+  grep -qE '^ *- +"?(bash +)?[^ #]*dfm install mise' "$overlay" && return 0
   if ((dry_run)); then
     msgr nested "Would add the 'dfm install mise' step to $(in_repo "$overlay")"
     return 0

@@ -287,10 +287,12 @@ EOF
   local before step
   step='    - bash local/bin/dfm install mise'
   ready_host
-  # As another host has it, with the command only in a comment, and without a
-  # final newline.
+  # As another host has it, with the command only in a comment or in a message,
+  # and without a final newline.
   for before in $'---\n- shell:\n    - echo hi\n' \
     $'---\n- shell:\n    # not yet: dfm install mise\n    - echo hi\n' \
+    $'---\n- shell:\n    - echo "Next: dfm install mise"\n' \
+    $'---\n- shell:\n    - "echo dfm install mise"\n' \
     $'---\n- shell:\n    - echo hi'; do
     printf '%s' "$before" > "$OVERLAY"
     run_mise add jq
@@ -298,6 +300,19 @@ EOF
     assert_equal "$(head -n "$(printf '%s\n' "${before%$'\n'}" | wc -l)" "$OVERLAY")" "${before%$'\n'}"
     assert_equal "$(tail -n 1 "$OVERLAY")" "$step"
     assert_equal "$(grep -cxF -- "$step" "$OVERLAY")" 1
+  done
+}
+
+@test "dfm mise add: an overlay that spells the install step another way keeps its own" {
+  local step
+  ready_host
+  for step in 'dfm install mise' 'local/bin/dfm install mise' \
+    '"bash local/bin/dfm install mise"'; do
+    printf -- '---\n- shell:\n    - %s\n' "$step" > "$OVERLAY"
+    cp "$OVERLAY" "$BATS_TEST_TMPDIR/overlay"
+    run_mise add jq
+    assert_success
+    cmp "$OVERLAY" "$BATS_TEST_TMPDIR/overlay"
   done
 }
 
