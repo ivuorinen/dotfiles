@@ -582,13 +582,27 @@ brew uninstall --formula wget (HOMEBREW_NO_AUTOREMOVE=1)"
   assert_failure
 }
 
-@test "dfm mise remove: mise uninstalls its own cask, after asking" {
+@test "dfm mise remove: mise uninstalls its own cask" {
   ready_host
   echo '"brew-cask:iterm2" = "latest"' >> "$HOST_TOML"
   prune_says 'mise remove brew-cask:iterm2@3.6'
   run_mise remove brew-cask:iterm2
   assert_success
   assert_equal "$(changes | tail -n 1)" "mise bootstrap packages prune --manager brew-cask"
+}
+
+# mise does not ask before a prune when stderr is no terminal, as here, or when
+# its yes setting is on.
+@test "dfm mise remove: a cask mise would only take along with another stays" {
+  ready_host
+  echo '"brew-cask:iterm2" = "latest"' >> "$HOST_TOML"
+  prune_says $'mise remove brew-cask:iterm2@3.6\nmise remove brew-cask:lock@1.0'
+  run_mise remove brew-cask:iterm2
+  assert_failure 1
+  assert_output --partial "iterm2 is still installed"
+  assert_line --partial "remove brew-cask:lock@1.0"
+  assert_line --partial "mise bootstrap packages prune --manager brew-cask"
+  assert_equal "$(changes | tail -n 1)" "mise bootstrap packages prune --manager brew-cask --dry-run"
 }
 
 @test "dfm mise remove: a cask that is not installed prunes no other cask" {

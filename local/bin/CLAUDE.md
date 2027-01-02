@@ -48,7 +48,8 @@ lives in its own executable:
     and writes through `~/.config/mise` so `mise.lock` follows. A formula
     `prune` is deliberately absent: it would uninstall phpenv's PHP.
     `remove` only asks `prune --dry-run` whether a formula is still needed,
-    and has brew uninstall that one.
+    and has brew uninstall that one. It runs the cask prune only when that
+    takes the named cask and no other.
 
 Completions/docs/manpages: `scripts/install-completions.sh` stitches the
 per-section `#USAGE` fragments into one `dfm` spec (skipping `dfm`/`dfm-*`

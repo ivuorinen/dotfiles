@@ -83,7 +83,9 @@ registry. `add`, `remove`, `update` and `apply` take `-n` / `--dry-run`.
 - **Uninstalling.** A tool stays when another project's config needs it, and a
   formula when something else still does. apt and dnf packages are never
   uninstalled; `remove` prints the command. A cask that installed a pkg has to
-  be uninstalled by hand, and `remove` says so.
+  be uninstalled by hand, and `remove` says so. mise uninstalls the casks it
+  installed only as a group: every one no config lists. If that would take
+  another cask too, `remove` uninstalls neither and prints the command.
 
 A tool with options is a `[tools.<name>]` table at the end of `config.toml`,
 added by hand, and its `postinstall` command is a script,

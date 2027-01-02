@@ -402,15 +402,24 @@ uninstall_formula()
   HOMEBREW_NO_AUTOREMOVE=1 brew uninstall --formula "$token"
 }
 
+# Only mise can uninstall a cask it installed, and its prune takes every
+# undeclared one. It does not ask first when stderr is no terminal or its yes
+# setting is on, so run it only when this cask is all it would take.
 uninstall_cask()
 {
-  local token=${1##*/} plan
+  local token=${1##*/} plan removals
   plan=$(mise bootstrap packages prune --manager brew-cask --dry-run 2>&1) || {
     msgr warn "$token is no longer declared, but mise could not check whether it can uninstall it"
     return 1
   }
   if would_prune "brew-cask:$token" "$plan"; then
-    # No --yes: this takes every undeclared cask mise installed, so mise asks.
+    removals=$(grep -F 'remove brew-cask:' <<< "$plan")
+    if [[ "$removals" == *$'\n'* ]]; then
+      msgr warn "$token is still installed: mise can only uninstall all of these together"
+      printf '%s\n' "$removals"
+      msgr nested "To uninstall them: mise bootstrap packages prune --manager brew-cask"
+      return 1
+    fi
     mise bootstrap packages prune --manager brew-cask
     return
   fi
