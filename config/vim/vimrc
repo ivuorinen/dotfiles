@@ -717,6 +717,12 @@ if !has('ideavim')
     " keys on top. A key the dictionary does not list runs as the native
     " command (gg, zz, <C-w>w ...), keeping the count and register.
     let g:which_key_fallback_to_native_key = 1
+    " The fallback types the trigger's display name, so <C-W> has to display
+    " as the real key. The other entries are the plugin's defaults.
+    let g:which_key_display_names = {
+          \ ' ': 'SPC', '<C-H>': 'BS', '<C-I>': 'TAB', '<TAB>': 'TAB',
+          \ '<C-W>': "\<C-W>",
+          \ }
 
     let g:which_key_map_g = extend(miniclue#get('g', 'n'), {
           \ 'h': 'Stage hunk', 'H': 'Undo hunk',
@@ -744,7 +750,8 @@ if !has('ideavim')
     xnoremap <silent> g :<C-u>WhichKeyVisual 'g'<CR>
     nnoremap <silent> z :<C-u>WhichKey 'z'<CR>
     xnoremap <silent> z :<C-u>WhichKeyVisual 'z'<CR>
-    nnoremap <silent> <C-w> :<C-u>WhichKey '<C-W>'<CR>
+    " <lt>: a real CTRL-W on the command line would delete the word before it.
+    nnoremap <silent> <C-w> :<C-u>WhichKey '<lt>C-W>'<CR>
   endif
 endif
 
