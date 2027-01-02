@@ -484,10 +484,12 @@ let g:wordy#ring = [
 " IDE-action scheme in config/ideavim/ideavimrc.
 if !has('ideavim')
   " ── Splits ──────────────────────────────────────────────────────────
-  nnoremap <silent> <C-w>, :vertical resize -10<CR>
-  nnoremap <silent> <C-w>. :vertical resize +10<CR>
-  nnoremap <silent> <C-w>- :resize -10<CR>
-  nnoremap <silent> <C-w>+ :resize +10<CR>
+  " By the count, or 10 without one. The count is written into the command,
+  " not left pending as in keymaps.lua, because vim-which-key drops it.
+  nnoremap <silent><expr> <C-w>, ':<C-u>vertical resize -' . (v:count ? v:count : 10) . '<CR>'
+  nnoremap <silent><expr> <C-w>. ':<C-u>vertical resize +' . (v:count ? v:count : 10) . '<CR>'
+  nnoremap <silent><expr> <C-w>- ':<C-u>resize -' . (v:count ? v:count : 10) . '<CR>'
+  nnoremap <silent><expr> <C-w>+ ':<C-u>resize +' . (v:count ? v:count : 10) . '<CR>'
 
   " ── Deal with word wrap ─────────────────────────────────────────────
   nnoremap <expr> k v:count == 0 ? 'gk' : 'k'
