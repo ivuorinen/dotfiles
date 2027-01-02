@@ -69,9 +69,8 @@ K.nl('bw', '<cmd>lua MiniBufremove.wipeout()<CR>', 'Wipeout')
 -- ── Code & LSP operations ───────────────────────────────────────────
 -- Mappings for code and LSP operations like code actions, formatting, etc.
 -- Convention: All mappings start with 'c' followed by the operation
--- unless it's a generic operation like signature help or hover
 
-K.n('<C-l>', '<cmd>lua vim.lsp.buf.signature_help()<CR>', { desc = 'Signature' })
+K.nl('ch', '<cmd>lua vim.lsp.buf.signature_help()<CR>', 'Signature help')
 K.ld('cf', { 'n', 'x' }, '<cmd>lua vim.lsp.buf.format()<CR>', 'Format')
 
 -- ── Trouble operations ──────────────────────────────────────────────
