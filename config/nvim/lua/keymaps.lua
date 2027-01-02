@@ -5,20 +5,26 @@ require 'utils'
 -- ╰─────────────────────────────────────────────────────────╯
 
 -- ── Splits ──────────────────────────────────────────────────────────
-K.n('<C-w>,', '<cmd>vertical resize -10<CR>', { desc = 'V Resize -' })
-K.n('<C-w>.', '<cmd>vertical resize +10<CR>', { desc = 'V Resize +' })
-K.n('<C-w>-', '<cmd>resize -10<CR>', { desc = 'H Resize -' })
-K.n('<C-w>+', '<cmd>resize +10<CR>', { desc = 'H Resize +' })
+-- Built-in resizes, by 10 instead of 1 when no count is given.
+K.n('<C-w>,', "v:count ? '<C-w><' : '10<C-w><'", { desc = 'V Resize -', expr = true })
+K.n('<C-w>.', "v:count ? '<C-w>>' : '10<C-w>>'", { desc = 'V Resize +', expr = true })
+K.n('<C-w>-', "v:count ? '<C-w>-' : '10<C-w>-'", { desc = 'H Resize -', expr = true })
+K.n('<C-w>+', "v:count ? '<C-w>+' : '10<C-w>+'", { desc = 'H Resize +', expr = true })
 
 -- ── Deal with word wrap ─────────────────────────────────────────────
 K.n('k', "v:count == 0 ? 'gk' : 'k'", { desc = 'Move up', noremap = true, expr = true })
 K.n('j', "v:count == 0 ? 'gj' : 'j'", { desc = 'Move down', noremap = true, expr = true })
 
 -- ── Text manipulation ───────────────────────────────────────────────
-K.d('<', { 'n', 'v' }, '<gv', 'Indent Left')
-K.d('>', { 'n', 'v' }, '>gv', 'Indent Right')
-K.d('<C-k>', { 'n', 'v' }, "<cmd>m '<-2<CR>gv=gv", 'Move Block Up')
-K.d('<C-j>', { 'n', 'v' }, "<cmd>m '>+1<CR>gv=gv", 'Move Block Down')
+-- 'x' only: < and > are operators in normal mode (>>, >ip) and typed text in
+-- select mode (snippet placeholders).
+K.d('<', 'x', '<gv', 'Indent Left')
+K.d('>', 'x', '>gv', 'Indent Right')
+-- ':' and not <cmd>: only ':' adds the '<,'> range and updates those marks.
+K.d('<C-k>', 'x', ":m '<-2<CR>gv=gv", 'Move Block Up')
+K.d('<C-j>', 'x', ":m '>+1<CR>gv=gv", 'Move Block Down')
+K.d('<C-k>', 'n', '<cmd>m .-2<CR>==', 'Move Line Up')
+K.d('<C-j>', 'n', '<cmd>m .+1<CR>==', 'Move Line Down')
 
 -- ── Other operations ────────────────────────────────────────────────
 K.n('<C-s>', '<cmd>w!<CR>', { desc = 'Save', noremap = true })
@@ -63,9 +69,8 @@ K.nl('bw', '<cmd>lua MiniBufremove.wipeout()<CR>', 'Wipeout')
 -- ── Code & LSP operations ───────────────────────────────────────────
 -- Mappings for code and LSP operations like code actions, formatting, etc.
 -- Convention: All mappings start with 'c' followed by the operation
--- unless it's a generic operation like signature help or hover
 
-K.n('<C-l>', '<cmd>lua vim.lsp.buf.signature_help()<CR>', { desc = 'Signature' })
+K.nl('ch', '<cmd>lua vim.lsp.buf.signature_help()<CR>', 'Signature help')
 K.ld('cf', { 'n', 'x' }, '<cmd>lua vim.lsp.buf.format()<CR>', 'Format')
 
 -- ── Trouble operations ──────────────────────────────────────────────

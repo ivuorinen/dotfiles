@@ -4,189 +4,188 @@
 
 ### Normal Mode
 
-| Key          | Description                                                                                | Command                                                    |
-|--------------|--------------------------------------------------------------------------------------------|------------------------------------------------------------|
-| ` ,`         | Find existing buffers                                                                      | `<Lua callback>`                                           |
-| ` ba`        | Close all except current                                                                   | `<Lua callback>`                                           |
-| ` bd`        | Delete buf                                                                                 | `<Cmd>lua MiniBufremove.delete()<CR>`                      |
-| ` bh`        | Prev buf                                                                                   | `<Cmd>bprev<CR>`                                           |
-| ` bj`        | First buf                                                                                  | `<Cmd>bfirst<CR>`                                          |
-| ` bk`        | Last buf                                                                                   | `<Cmd>blast<CR>`                                           |
-| ` bl`        | Next buf                                                                                   | `<Cmd>bnext<CR>`                                           |
-| ` bn`        | New buf                                                                                    | `<Cmd>enew<CR>`                                            |
-| ` bw`        | Wipeout                                                                                    | `<Cmd>lua MiniBufremove.wipeout()<CR>`                     |
-| ` cci`       | Incoming calls                                                                             | `<Lua callback>`                                           |
-| ` cco`       | Outgoing calls                                                                             | `<Lua callback>`                                           |
-| ` cd`        | Definitions                                                                                | `<Lua callback>`                                           |
-| ` cf`        | Format                                                                                     | `<Cmd>lua vim.lsp.buf.format()<CR>`                        |
-| ` ci`        | Implementations                                                                            | `<Lua callback>`                                           |
-| ` cp`        | Type Definition                                                                            | `<Lua callback>`                                           |
-| ` cr`        | Rename file                                                                                | `<Lua callback>`                                           |
-| ` cs`        | LSP Document Symbols                                                                       | `<Lua callback>`                                           |
-| ` ct`        | Treesitter                                                                                 | `<Lua callback>`                                           |
-| ` cws`       | Workspace Symbols                                                                          | `<Lua callback>`                                           |
-| ` f`         | Find Files                                                                                 | `<Lua callback>`                                           |
-| ` oO`        | org agenda                                                                                 | `<Cmd>lua require("orgmode").action("agenda.prompt")<CR>`  |
-| ` oRc`       | Opens org-roam capture window                                                              | `<Lua callback>`                                           |
-| ` oRd.`      | Navigate to dailies note directory                                                         | `<Lua callback>`                                           |
-| ` oRdD`      | Capture a specific date's note                                                             | `<Lua callback>`                                           |
-| ` oRdN`      | Capture today's note                                                                       | `<Lua callback>`                                           |
-| ` oRdT`      | Capture tomorrow's note                                                                    | `<Lua callback>`                                           |
-| ` oRdY`      | Capture yesterday's note                                                                   | `<Lua callback>`                                           |
-| ` oRdb`      | Navigate to the previous available note                                                    | `<Lua callback>`                                           |
-| ` oRdd`      | Navigate to a specific date's note                                                         | `<Lua callback>`                                           |
-| ` oRdf`      | Navigate to the next available note                                                        | `<Lua callback>`                                           |
-| ` oRdn`      | Navigate to today's note                                                                   | `<Lua callback>`                                           |
-| ` oRdt`      | Navigate to tomorrow's note                                                                | `<Lua callback>`                                           |
-| ` oRdy`      | Navigate to yesterday's note                                                               | `<Lua callback>`                                           |
-| ` oRf`       | Finds org-roam node and moves to it, creating new one if missing                           | `<Lua callback>`                                           |
-| ` oS`        | orgmode super agenda fullscreen                                                            | `<Cmd>OrgSuperAgenda!<CR>`                                 |
-| ` oW`        | OrgSuperAgenda: Work This Week                                                             | `<Lua callback>`                                           |
-| ` oa`        | orgmode super agenda                                                                       | `<Cmd>OrgSuperAgenda<CR>`                                  |
-| ` oc`        | org capture                                                                                | `<Cmd>lua require("orgmode").action("capture.prompt")<CR>` |
-| ` pp`        | Open plugin manager                                                                        | `<Cmd>Pack<CR>`                                            |
-| ` qQ`        | Force quit without saving                                                                  | `<Lua callback>`                                           |
-| ` qf`        | Quicker close split                                                                        | `<Cmd>q<CR>`                                               |
-| ` qq`        | Quit with force saving                                                                     | `<Lua callback>`                                           |
-| ` qw`        | Write and quit                                                                             | `<Cmd>wq<CR>`                                              |
-| ` sd`        | Search Diagnostics                                                                         | `<Lua callback>`                                           |
-| ` sf`        | Grep String                                                                                | `<Lua callback>`                                           |
-| ` sg`        | Live Grep                                                                                  | `<Lua callback>`                                           |
-| ` sh`        | Help tags                                                                                  | `<Lua callback>`                                           |
-| ` sk`        | Search Keymaps                                                                             | `<Lua callback>`                                           |
-| ` sn`        | Message History                                                                            | `<Lua callback>`                                           |
-| ` so`        | Old Files                                                                                  | `<Lua callback>`                                           |
-| ` sq`        | Quickfix                                                                                   | `<Lua callback>`                                           |
-| ` ss`        | Search Buffer Lines                                                                        | `<Lua callback>`                                           |
-| ` te`        | File Explorer (cwd)                                                                        | `<Lua callback>`                                           |
-| ` tf`        | Toggle autoformat on save                                                                  | `<Cmd>ToggleFormat<CR>`                                    |
-| ` tl`        | Toggle Light/Dark Mode                                                                     | `<Lua callback>`                                           |
-| ` tmC`       | Toggle cursorcolumn                                                                        | `<Lua callback>`                                           |
-| ` tmc`       | Toggle cursorline                                                                          | `<Lua callback>`                                           |
-| ` tmd`       | Toggle diagnostics                                                                         | `<Lua callback>`                                           |
-| ` tmh`       | Toggle hlsearch                                                                            | `<Lua callback>`                                           |
-| ` tml`       | Toggle list                                                                                | `<Lua callback>`                                           |
-| ` tmn`       | Toggle number                                                                              | `<Lua callback>`                                           |
-| ` tmr`       | Toggle relativenumber                                                                      | `<Lua callback>`                                           |
-| ` tms`       | Toggle spell                                                                               | `<Lua callback>`                                           |
-| ` tmw`       | Toggle wrap                                                                                | `<Lua callback>`                                           |
-| ` tn`        | Dismiss Messages                                                                           | `<Lua callback>`                                           |
-| ` tt`        | Toggle Terminal                                                                            | `<Lua callback>`                                           |
-| ` xc`        | Cascade (most severe)                                                                      | `<Cmd>Trouble cascade<CR>`                                 |
-| ` xl`        | Location List                                                                              | `<Cmd>Trouble loclist<CR>`                                 |
-| ` xq`        | Quickfix                                                                                   | `<Cmd>Trouble quickfix<CR>`                                |
-| ` xt`        | Test (split preview)                                                                       | `<Cmd>Trouble test<CR>`                                    |
-| ` xx`        | Diagnostics                                                                                | `<Cmd>Trouble diagnostics<CR>`                             |
-| `%`          | Go to matching bracket (matchit)                                                           | `<Plug>(MatchitNormalForward)`                             |
-| `&`          | :help &amp;-default                                                                        | `:&&<CR>`                                                  |
-| `-`          | File Explorer (current file)                                                               | `<Lua callback>`                                           |
-| `<C-Down>`   | Disabled (use hjkl / word motions)                                                         | `<Lua callback>`                                           |
-| `<C-J>`      | Move Block Down                                                                            | `<Cmd>m '>+1<CR>gv=gv`                                     |
-| `<C-K>`      | Move Block Up                                                                              | `<Cmd>m '<-2<CR>gv=gv`                                     |
-| `<C-L>`      | Signature                                                                                  | `<Cmd>lua vim.lsp.buf.signature_help()<CR>`                |
-| `<C-Left>`   | Disabled (use hjkl / word motions)                                                         | `<Lua callback>`                                           |
-| `<C-Right>`  | Disabled (use hjkl / word motions)                                                         | `<Lua callback>`                                           |
-| `<C-S>`      | Save                                                                                       | `<Cmd>w!<CR>`                                              |
-| `<C-Up>`     | Disabled (use hjkl / word motions)                                                         | `<Lua callback>`                                           |
-| `<C-W>+`     | H Resize +                                                                                 | `<Cmd>resize +10<CR>`                                      |
-| `<C-W>,`     | V Resize -                                                                                 | `<Cmd>vertical resize -10<CR>`                             |
-| `<C-W>-`     | H Resize -                                                                                 | `<Cmd>resize -10<CR>`                                      |
-| `<C-W>.`     | V Resize +                                                                                 | `<Cmd>vertical resize +10<CR>`                             |
-| `<C-W><C-D>` | Show diagnostics under the cursor                                                          | `<C-W>d`                                                   |
-| `<C-W>d`     | Show diagnostics under the cursor                                                          | `<Lua callback>`                                           |
-| `<Down>`     | Disabled (use hjkl / word motions)                                                         | `<Lua callback>`                                           |
-| `<Esc><Esc>` | Clear search highlight                                                                     | `<Cmd>nohlsearch<CR>`                                      |
-| `<Left>`     | Disabled (use hjkl / word motions)                                                         | `<Lua callback>`                                           |
-| `<Right>`    | Disabled (use hjkl / word motions)                                                         | `<Lua callback>`                                           |
-| `<Up>`       | Disabled (use hjkl / word motions)                                                         | `<Lua callback>`                                           |
-| `<`          | Indent Left                                                                                | `<gv`                                                      |
-| `>`          | Indent Right                                                                               | `>gv`                                                      |
-| `Y`          | :help Y-default                                                                            | `y$`                                                       |
-| `[ `         | Add empty line above cursor                                                                | `<Lua callback>`                                           |
-| `[%`         | Previous unmatched group (matchit)                                                         | `<Plug>(MatchitNormalMultiBackward)`                       |
-| `[<C-L>`     | :lpfile                                                                                    | `<Lua callback>`                                           |
-| `[<C-Q>`     | :cpfile                                                                                    | `<Lua callback>`                                           |
-| `[<C-T>`     | :ptprevious                                                                                | `<Lua callback>`                                           |
-| `[A`         | :rewind                                                                                    | `<Lua callback>`                                           |
-| `[B`         | :brewind                                                                                   | `<Lua callback>`                                           |
-| `[D`         | Jump to the first diagnostic in the current buffer                                         | `<Lua callback>`                                           |
-| `[H`         | First hunk                                                                                 | `<Cmd>lua MiniDiff.goto_hunk('first')<CR>`                 |
-| `[L`         | :lrewind                                                                                   | `<Lua callback>`                                           |
-| `[Q`         | :crewind                                                                                   | `<Lua callback>`                                           |
-| `[T`         | :trewind                                                                                   | `<Lua callback>`                                           |
-| `[a`         | :previous                                                                                  | `<Lua callback>`                                           |
-| `[b`         | :bprevious                                                                                 | `<Lua callback>`                                           |
-| `[d`         | Jump to the previous diagnostic in the current buffer                                      | `<Lua callback>`                                           |
-| `[h`         | Previous hunk                                                                              | `<Cmd>lua MiniDiff.goto_hunk('prev')<CR>`                  |
-| `[i`         | Go to indent scope top                                                                     | `<Cmd>lua MiniIndentscope.operator('top', true)<CR>`       |
-| `[l`         | :lprevious                                                                                 | `<Lua callback>`                                           |
-| `[q`         | :cprevious                                                                                 | `<Lua callback>`                                           |
-| `[t`         | :tprevious                                                                                 | `<Lua callback>`                                           |
-| `] `         | Add empty line below cursor                                                                | `<Lua callback>`                                           |
-| `]%`         | Next unmatched group (matchit)                                                             | `<Plug>(MatchitNormalMultiForward)`                        |
-| `]<C-L>`     | :lnfile                                                                                    | `<Lua callback>`                                           |
-| `]<C-Q>`     | :cnfile                                                                                    | `<Lua callback>`                                           |
-| `]<C-T>`     | :ptnext                                                                                    | `<Lua callback>`                                           |
-| `]A`         | :last                                                                                      | `<Lua callback>`                                           |
-| `]B`         | :blast                                                                                     | `<Lua callback>`                                           |
-| `]D`         | Jump to the last diagnostic in the current buffer                                          | `<Lua callback>`                                           |
-| `]H`         | Last hunk                                                                                  | `<Cmd>lua MiniDiff.goto_hunk('last')<CR>`                  |
-| `]L`         | :llast                                                                                     | `<Lua callback>`                                           |
-| `]Q`         | :clast                                                                                     | `<Lua callback>`                                           |
-| `]T`         | :tlast                                                                                     | `<Lua callback>`                                           |
-| `]a`         | :next                                                                                      | `<Lua callback>`                                           |
-| `]b`         | :bnext                                                                                     | `<Lua callback>`                                           |
-| `]d`         | Jump to the next diagnostic in the current buffer                                          | `<Lua callback>`                                           |
-| `]h`         | Next hunk                                                                                  | `<Cmd>lua MiniDiff.goto_hunk('next')<CR>`                  |
-| `]i`         | Go to indent scope bottom                                                                  | `<Cmd>lua MiniIndentscope.operator('bottom', true)<CR>`    |
-| `]l`         | :lnext                                                                                     | `<Lua callback>`                                           |
-| `]q`         | :cnext                                                                                     | `<Lua callback>`                                           |
-| `]t`         | :tnext                                                                                     | `<Lua callback>`                                           |
-| `g%`         | Reverse matching bracket (matchit)                                                         | `<Plug>(MatchitNormalBackward)`                            |
-| `g=`         | Evaluate                                                                                   | `v:lua.MiniOperators.evaluate()`                           |
-| `g=​=`        | Evaluate line                                                                              | `g=_`                                                      |
-| `gH`         | Reset hunks                                                                                | `<Lua callback>`                                           |
-| `gO`         | vim.lsp.buf.document_symbol()                                                              | `<Lua callback>`                                           |
-| `gR`         | Replace                                                                                    | `v:lua.MiniOperators.replace()`                            |
-| `gRR`        | Replace line                                                                               | `gR_`                                                      |
-| `gS`         | Toggle arguments                                                                           | `v:lua.MiniSplitjoin.operator("toggle") . " "`             |
-| `gX`         | Opens filepath or URI under cursor with the system handler (file explorer, web browser, …) | `<Lua callback>`                                           |
-| `g[`         | Move to left "around"                                                                      | `<Lua callback>`                                           |
-| `g]`         | Move to right "around"                                                                     | `<Lua callback>`                                           |
-| `gc`         | Comment                                                                                    | `<Lua callback>`                                           |
-| `gcc`        | Comment line                                                                               | `<Lua callback>`                                           |
-| `gh`         | Apply hunks                                                                                | `<Lua callback>`                                           |
-| `gm`         | Multiply                                                                                   | `v:lua.MiniOperators.multiply()`                           |
-| `gmm`        | Multiply line                                                                              | `gm_`                                                      |
-| `gra`        | vim.lsp.buf.code_action()                                                                  | `<Lua callback>`                                           |
-| `gri`        | vim.lsp.buf.implementation()                                                               | `<Lua callback>`                                           |
-| `grn`        | vim.lsp.buf.rename()                                                                       | `<Lua callback>`                                           |
-| `grr`        | vim.lsp.buf.references()                                                                   | `<Lua callback>`                                           |
-| `grt`        | vim.lsp.buf.type_definition()                                                              | `<Lua callback>`                                           |
-| `grx`        | vim.lsp.codelens.run()                                                                     | `<Lua callback>`                                           |
-| `gs`         | Sort                                                                                       | `v:lua.MiniOperators.sort()`                               |
-| `gss`        | Sort line                                                                                  | `^gsg_`                                                    |
-| `gx`         | Exchange                                                                                   | `v:lua.MiniOperators.exchange()`                           |
-| `gxx`        | Exchange line                                                                              | `gx_`                                                      |
-| `j`          | Move down                                                                                  | `v:count =​= 0 ? 'gj' : 'j'`                                |
-| `k`          | Move up                                                                                    | `v:count =​= 0 ? 'gk' : 'k'`                                |
-| `s`          | Surround (mini.surround)                                                                   | `<Lua callback>`                                           |
-| `sF`         | Find left surrounding                                                                      | `<Lua callback>`                                           |
-| `sFl`        | Find previous left surrounding                                                             | `<Lua callback>`                                           |
-| `sFn`        | Find next left surrounding                                                                 | `<Lua callback>`                                           |
-| `sa`         | Add surrounding                                                                            | `<Lua callback>`                                           |
-| `sd`         | Delete surrounding                                                                         | `<Lua callback>`                                           |
-| `sdl`        | Delete previous surrounding                                                                | `<Lua callback>`                                           |
-| `sdn`        | Delete next surrounding                                                                    | `<Lua callback>`                                           |
-| `sf`         | Find right surrounding                                                                     | `<Lua callback>`                                           |
-| `sfl`        | Find previous right surrounding                                                            | `<Lua callback>`                                           |
-| `sfn`        | Find next right surrounding                                                                | `<Lua callback>`                                           |
-| `sh`         | Highlight surrounding                                                                      | `<Lua callback>`                                           |
-| `shl`        | Highlight previous surrounding                                                             | `<Lua callback>`                                           |
-| `shn`        | Highlight next surrounding                                                                 | `<Lua callback>`                                           |
-| `sr`         | Replace surrounding                                                                        | `<Lua callback>`                                           |
-| `srl`        | Replace previous surrounding                                                               | `<Lua callback>`                                           |
-| `srn`        | Replace next surrounding                                                                   | `<Lua callback>`                                           |
+| Key          | Description                                                                                | Command                                                                                                                              |
+|--------------|--------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------|
+| ` ,`         | Find existing buffers                                                                      | `<Lua callback>`                                                                                                                     |
+| ` ba`        | Close all except current                                                                   | `<Lua callback>`                                                                                                                     |
+| ` bd`        | Delete buf                                                                                 | `<Cmd>lua MiniBufremove.delete()<CR>`                                                                                                |
+| ` bh`        | Prev buf                                                                                   | `<Cmd>bprev<CR>`                                                                                                                     |
+| ` bj`        | First buf                                                                                  | `<Cmd>bfirst<CR>`                                                                                                                    |
+| ` bk`        | Last buf                                                                                   | `<Cmd>blast<CR>`                                                                                                                     |
+| ` bl`        | Next buf                                                                                   | `<Cmd>bnext<CR>`                                                                                                                     |
+| ` bn`        | New buf                                                                                    | `<Cmd>enew<CR>`                                                                                                                      |
+| ` bw`        | Wipeout                                                                                    | `<Cmd>lua MiniBufremove.wipeout()<CR>`                                                                                               |
+| ` cci`       | Incoming calls                                                                             | `<Lua callback>`                                                                                                                     |
+| ` cco`       | Outgoing calls                                                                             | `<Lua callback>`                                                                                                                     |
+| ` cd`        | Definitions                                                                                | `<Lua callback>`                                                                                                                     |
+| ` cf`        | Format                                                                                     | `<Cmd>lua vim.lsp.buf.format()<CR>`                                                                                                  |
+| ` ch`        | Signature help                                                                             | `<Cmd>lua vim.lsp.buf.signature_help()<CR>`                                                                                          |
+| ` ci`        | Implementations                                                                            | `<Lua callback>`                                                                                                                     |
+| ` cp`        | Type Definition                                                                            | `<Lua callback>`                                                                                                                     |
+| ` cr`        | Rename file                                                                                | `<Lua callback>`                                                                                                                     |
+| ` cs`        | LSP Document Symbols                                                                       | `<Lua callback>`                                                                                                                     |
+| ` ct`        | Treesitter                                                                                 | `<Lua callback>`                                                                                                                     |
+| ` cws`       | Workspace Symbols                                                                          | `<Lua callback>`                                                                                                                     |
+| ` f`         | Find Files                                                                                 | `<Lua callback>`                                                                                                                     |
+| ` oO`        | org agenda                                                                                 | `<Cmd>lua require("orgmode").action("agenda.prompt")<CR>`                                                                            |
+| ` oRc`       | Opens org-roam capture window                                                              | `<Lua callback>`                                                                                                                     |
+| ` oRd.`      | Navigate to dailies note directory                                                         | `<Lua callback>`                                                                                                                     |
+| ` oRdD`      | Capture a specific date's note                                                             | `<Lua callback>`                                                                                                                     |
+| ` oRdN`      | Capture today's note                                                                       | `<Lua callback>`                                                                                                                     |
+| ` oRdT`      | Capture tomorrow's note                                                                    | `<Lua callback>`                                                                                                                     |
+| ` oRdY`      | Capture yesterday's note                                                                   | `<Lua callback>`                                                                                                                     |
+| ` oRdb`      | Navigate to the previous available note                                                    | `<Lua callback>`                                                                                                                     |
+| ` oRdd`      | Navigate to a specific date's note                                                         | `<Lua callback>`                                                                                                                     |
+| ` oRdf`      | Navigate to the next available note                                                        | `<Lua callback>`                                                                                                                     |
+| ` oRdn`      | Navigate to today's note                                                                   | `<Lua callback>`                                                                                                                     |
+| ` oRdt`      | Navigate to tomorrow's note                                                                | `<Lua callback>`                                                                                                                     |
+| ` oRdy`      | Navigate to yesterday's note                                                               | `<Lua callback>`                                                                                                                     |
+| ` oRf`       | Finds org-roam node and moves to it, creating new one if missing                           | `<Lua callback>`                                                                                                                     |
+| ` oS`        | orgmode super agenda fullscreen                                                            | `<Cmd>OrgSuperAgenda!<CR>`                                                                                                           |
+| ` oW`        | OrgSuperAgenda: Work This Week                                                             | `<Lua callback>`                                                                                                                     |
+| ` oa`        | orgmode super agenda                                                                       | `<Cmd>OrgSuperAgenda<CR>`                                                                                                            |
+| ` oc`        | org capture                                                                                | `<Cmd>lua require("orgmode").action("capture.prompt")<CR>`                                                                           |
+| ` pp`        | Open plugin manager                                                                        | `<Cmd>Pack<CR>`                                                                                                                      |
+| ` qQ`        | Force quit without saving                                                                  | `<Lua callback>`                                                                                                                     |
+| ` qf`        | Quicker close split                                                                        | `<Cmd>q<CR>`                                                                                                                         |
+| ` qq`        | Quit with force saving                                                                     | `<Lua callback>`                                                                                                                     |
+| ` qw`        | Write and quit                                                                             | `<Cmd>wq<CR>`                                                                                                                        |
+| ` sd`        | Search Diagnostics                                                                         | `<Lua callback>`                                                                                                                     |
+| ` sf`        | Grep String                                                                                | `<Lua callback>`                                                                                                                     |
+| ` sg`        | Live Grep                                                                                  | `<Lua callback>`                                                                                                                     |
+| ` sh`        | Help tags                                                                                  | `<Lua callback>`                                                                                                                     |
+| ` sk`        | Search Keymaps                                                                             | `<Lua callback>`                                                                                                                     |
+| ` sn`        | Message History                                                                            | `<Lua callback>`                                                                                                                     |
+| ` so`        | Old Files                                                                                  | `<Lua callback>`                                                                                                                     |
+| ` sq`        | Quickfix                                                                                   | `<Lua callback>`                                                                                                                     |
+| ` ss`        | Search Buffer Lines                                                                        | `<Lua callback>`                                                                                                                     |
+| ` te`        | File Explorer (cwd)                                                                        | `<Lua callback>`                                                                                                                     |
+| ` tf`        | Toggle autoformat on save                                                                  | `<Cmd>ToggleFormat<CR>`                                                                                                              |
+| ` tl`        | Toggle Light/Dark Mode                                                                     | `<Lua callback>`                                                                                                                     |
+| ` tmC`       | Toggle cursorcolumn                                                                        | `<Lua callback>`                                                                                                                     |
+| ` tmc`       | Toggle cursorline                                                                          | `<Lua callback>`                                                                                                                     |
+| ` tmd`       | Toggle diagnostics                                                                         | `<Lua callback>`                                                                                                                     |
+| ` tmh`       | Toggle hlsearch                                                                            | `<Lua callback>`                                                                                                                     |
+| ` tml`       | Toggle list                                                                                | `<Lua callback>`                                                                                                                     |
+| ` tmn`       | Toggle number                                                                              | `<Lua callback>`                                                                                                                     |
+| ` tmr`       | Toggle relativenumber                                                                      | `<Lua callback>`                                                                                                                     |
+| ` tms`       | Toggle spell                                                                               | `<Lua callback>`                                                                                                                     |
+| ` tmw`       | Toggle wrap                                                                                | `<Lua callback>`                                                                                                                     |
+| ` tn`        | Dismiss Messages                                                                           | `<Lua callback>`                                                                                                                     |
+| ` tt`        | Toggle Terminal                                                                            | `<Lua callback>`                                                                                                                     |
+| ` xc`        | Cascade (most severe)                                                                      | `<Cmd>Trouble cascade<CR>`                                                                                                           |
+| ` xl`        | Location List                                                                              | `<Cmd>Trouble loclist<CR>`                                                                                                           |
+| ` xq`        | Quickfix                                                                                   | `<Cmd>Trouble quickfix<CR>`                                                                                                          |
+| ` xt`        | Test (split preview)                                                                       | `<Cmd>Trouble test<CR>`                                                                                                              |
+| ` xx`        | Diagnostics                                                                                | `<Cmd>Trouble diagnostics<CR>`                                                                                                       |
+| `%`          | Go to matching bracket (matchit)                                                           | `<Plug>(MatchitNormalForward)`                                                                                                       |
+| `&`          | :help &amp;-default                                                                        | `:&&<CR>`                                                                                                                            |
+| `-`          | File Explorer (current file)                                                               | `<Lua callback>`                                                                                                                     |
+| `<C-Down>`   | Disabled (use hjkl / word motions)                                                         | `<Lua callback>`                                                                                                                     |
+| `<C-J>`      | Move Line Down                                                                             | `<Cmd>m .+1<CR>=​=`                                                                                                                   |
+| `<C-K>`      | Move Line Up                                                                               | `<Cmd>m .-2<CR>=​=`                                                                                                                   |
+| `<C-L>`      | :help CTRL-L-default                                                                       | `<Cmd>nohlsearch\|diffupdate\|call nvim_buf_clear_namespace(0, nvim_create_namespace("nvim.multicursor"), 0, -1)\|normal! <C-L><CR>` |
+| `<C-Left>`   | Disabled (use hjkl / word motions)                                                         | `<Lua callback>`                                                                                                                     |
+| `<C-Right>`  | Disabled (use hjkl / word motions)                                                         | `<Lua callback>`                                                                                                                     |
+| `<C-S>`      | Save                                                                                       | `<Cmd>w!<CR>`                                                                                                                        |
+| `<C-Up>`     | Disabled (use hjkl / word motions)                                                         | `<Lua callback>`                                                                                                                     |
+| `<C-W>+`     | H Resize +                                                                                 | `v:count ? '<C-W>+' : '10<C-W>+'`                                                                                                    |
+| `<C-W>,`     | V Resize -                                                                                 | `v:count ? '<C-W><' : '10<C-W><'`                                                                                                    |
+| `<C-W>-`     | H Resize -                                                                                 | `v:count ? '<C-W>-' : '10<C-W>-'`                                                                                                    |
+| `<C-W>.`     | V Resize +                                                                                 | `v:count ? '<C-W>>' : '10<C-W>>'`                                                                                                    |
+| `<C-W><C-D>` | Show diagnostics under the cursor                                                          | `<C-W>d`                                                                                                                             |
+| `<C-W>d`     | Show diagnostics under the cursor                                                          | `<Lua callback>`                                                                                                                     |
+| `<Down>`     | Disabled (use hjkl / word motions)                                                         | `<Lua callback>`                                                                                                                     |
+| `<Esc><Esc>` | Clear search highlight                                                                     | `<Cmd>nohlsearch<CR>`                                                                                                                |
+| `<Left>`     | Disabled (use hjkl / word motions)                                                         | `<Lua callback>`                                                                                                                     |
+| `<Right>`    | Disabled (use hjkl / word motions)                                                         | `<Lua callback>`                                                                                                                     |
+| `<Up>`       | Disabled (use hjkl / word motions)                                                         | `<Lua callback>`                                                                                                                     |
+| `Y`          | :help Y-default                                                                            | `y$`                                                                                                                                 |
+| `[ `         | Add empty line above cursor                                                                | `<Lua callback>`                                                                                                                     |
+| `[%`         | Previous unmatched group (matchit)                                                         | `<Plug>(MatchitNormalMultiBackward)`                                                                                                 |
+| `[<C-L>`     | :lpfile                                                                                    | `<Lua callback>`                                                                                                                     |
+| `[<C-Q>`     | :cpfile                                                                                    | `<Lua callback>`                                                                                                                     |
+| `[<C-T>`     | :ptprevious                                                                                | `<Lua callback>`                                                                                                                     |
+| `[A`         | :rewind                                                                                    | `<Lua callback>`                                                                                                                     |
+| `[B`         | :brewind                                                                                   | `<Lua callback>`                                                                                                                     |
+| `[D`         | Jump to the first diagnostic in the current buffer                                         | `<Lua callback>`                                                                                                                     |
+| `[H`         | First hunk                                                                                 | `<Cmd>lua MiniDiff.goto_hunk('first')<CR>`                                                                                           |
+| `[L`         | :lrewind                                                                                   | `<Lua callback>`                                                                                                                     |
+| `[Q`         | :crewind                                                                                   | `<Lua callback>`                                                                                                                     |
+| `[T`         | :trewind                                                                                   | `<Lua callback>`                                                                                                                     |
+| `[a`         | :previous                                                                                  | `<Lua callback>`                                                                                                                     |
+| `[b`         | :bprevious                                                                                 | `<Lua callback>`                                                                                                                     |
+| `[d`         | Jump to the previous diagnostic in the current buffer                                      | `<Lua callback>`                                                                                                                     |
+| `[h`         | Previous hunk                                                                              | `<Cmd>lua MiniDiff.goto_hunk('prev')<CR>`                                                                                            |
+| `[i`         | Go to indent scope top                                                                     | `<Cmd>lua MiniIndentscope.operator('top', true)<CR>`                                                                                 |
+| `[l`         | :lprevious                                                                                 | `<Lua callback>`                                                                                                                     |
+| `[q`         | :cprevious                                                                                 | `<Lua callback>`                                                                                                                     |
+| `[t`         | :tprevious                                                                                 | `<Lua callback>`                                                                                                                     |
+| `] `         | Add empty line below cursor                                                                | `<Lua callback>`                                                                                                                     |
+| `]%`         | Next unmatched group (matchit)                                                             | `<Plug>(MatchitNormalMultiForward)`                                                                                                  |
+| `]<C-L>`     | :lnfile                                                                                    | `<Lua callback>`                                                                                                                     |
+| `]<C-Q>`     | :cnfile                                                                                    | `<Lua callback>`                                                                                                                     |
+| `]<C-T>`     | :ptnext                                                                                    | `<Lua callback>`                                                                                                                     |
+| `]A`         | :last                                                                                      | `<Lua callback>`                                                                                                                     |
+| `]B`         | :blast                                                                                     | `<Lua callback>`                                                                                                                     |
+| `]D`         | Jump to the last diagnostic in the current buffer                                          | `<Lua callback>`                                                                                                                     |
+| `]H`         | Last hunk                                                                                  | `<Cmd>lua MiniDiff.goto_hunk('last')<CR>`                                                                                            |
+| `]L`         | :llast                                                                                     | `<Lua callback>`                                                                                                                     |
+| `]Q`         | :clast                                                                                     | `<Lua callback>`                                                                                                                     |
+| `]T`         | :tlast                                                                                     | `<Lua callback>`                                                                                                                     |
+| `]a`         | :next                                                                                      | `<Lua callback>`                                                                                                                     |
+| `]b`         | :bnext                                                                                     | `<Lua callback>`                                                                                                                     |
+| `]d`         | Jump to the next diagnostic in the current buffer                                          | `<Lua callback>`                                                                                                                     |
+| `]h`         | Next hunk                                                                                  | `<Cmd>lua MiniDiff.goto_hunk('next')<CR>`                                                                                            |
+| `]i`         | Go to indent scope bottom                                                                  | `<Cmd>lua MiniIndentscope.operator('bottom', true)<CR>`                                                                              |
+| `]l`         | :lnext                                                                                     | `<Lua callback>`                                                                                                                     |
+| `]q`         | :cnext                                                                                     | `<Lua callback>`                                                                                                                     |
+| `]t`         | :tnext                                                                                     | `<Lua callback>`                                                                                                                     |
+| `g%`         | Reverse matching bracket (matchit)                                                         | `<Plug>(MatchitNormalBackward)`                                                                                                      |
+| `g=`         | Evaluate                                                                                   | `v:lua.MiniOperators.evaluate()`                                                                                                     |
+| `g=​=`        | Evaluate line                                                                              | `g=_`                                                                                                                                |
+| `gH`         | Reset hunks                                                                                | `<Lua callback>`                                                                                                                     |
+| `gO`         | vim.lsp.buf.document_symbol()                                                              | `<Lua callback>`                                                                                                                     |
+| `gR`         | Replace                                                                                    | `v:lua.MiniOperators.replace()`                                                                                                      |
+| `gRR`        | Replace line                                                                               | `gR_`                                                                                                                                |
+| `gS`         | Toggle arguments                                                                           | `v:lua.MiniSplitjoin.operator("toggle") . " "`                                                                                       |
+| `gX`         | Opens filepath or URI under cursor with the system handler (file explorer, web browser, …) | `<Lua callback>`                                                                                                                     |
+| `g[`         | Move to left "around"                                                                      | `<Lua callback>`                                                                                                                     |
+| `g]`         | Move to right "around"                                                                     | `<Lua callback>`                                                                                                                     |
+| `gc`         | Comment                                                                                    | `<Lua callback>`                                                                                                                     |
+| `gcc`        | Comment line                                                                               | `<Lua callback>`                                                                                                                     |
+| `gh`         | Apply hunks                                                                                | `<Lua callback>`                                                                                                                     |
+| `gm`         | Multiply                                                                                   | `v:lua.MiniOperators.multiply()`                                                                                                     |
+| `gmm`        | Multiply line                                                                              | `gm_`                                                                                                                                |
+| `gra`        | vim.lsp.buf.code_action()                                                                  | `<Lua callback>`                                                                                                                     |
+| `gri`        | vim.lsp.buf.implementation()                                                               | `<Lua callback>`                                                                                                                     |
+| `grn`        | vim.lsp.buf.rename()                                                                       | `<Lua callback>`                                                                                                                     |
+| `grr`        | vim.lsp.buf.references()                                                                   | `<Lua callback>`                                                                                                                     |
+| `grt`        | vim.lsp.buf.type_definition()                                                              | `<Lua callback>`                                                                                                                     |
+| `grx`        | vim.lsp.codelens.run()                                                                     | `<Lua callback>`                                                                                                                     |
+| `gs`         | Sort                                                                                       | `v:lua.MiniOperators.sort()`                                                                                                         |
+| `gss`        | Sort line                                                                                  | `^gsg_`                                                                                                                              |
+| `gx`         | Exchange                                                                                   | `v:lua.MiniOperators.exchange()`                                                                                                     |
+| `gxx`        | Exchange line                                                                              | `gx_`                                                                                                                                |
+| `j`          | Move down                                                                                  | `v:count =​= 0 ? 'gj' : 'j'`                                                                                                          |
+| `k`          | Move up                                                                                    | `v:count =​= 0 ? 'gk' : 'k'`                                                                                                          |
+| `s`          | Surround (mini.surround)                                                                   | `<Lua callback>`                                                                                                                     |
+| `sF`         | Find left surrounding                                                                      | `<Lua callback>`                                                                                                                     |
+| `sFl`        | Find previous left surrounding                                                             | `<Lua callback>`                                                                                                                     |
+| `sFn`        | Find next left surrounding                                                                 | `<Lua callback>`                                                                                                                     |
+| `sa`         | Add surrounding                                                                            | `<Lua callback>`                                                                                                                     |
+| `sd`         | Delete surrounding                                                                         | `<Lua callback>`                                                                                                                     |
+| `sdl`        | Delete previous surrounding                                                                | `<Lua callback>`                                                                                                                     |
+| `sdn`        | Delete next surrounding                                                                    | `<Lua callback>`                                                                                                                     |
+| `sf`         | Find right surrounding                                                                     | `<Lua callback>`                                                                                                                     |
+| `sfl`        | Find previous right surrounding                                                            | `<Lua callback>`                                                                                                                     |
+| `sfn`        | Find next right surrounding                                                                | `<Lua callback>`                                                                                                                     |
+| `sh`         | Highlight surrounding                                                                      | `<Lua callback>`                                                                                                                     |
+| `shl`        | Highlight previous surrounding                                                             | `<Lua callback>`                                                                                                                     |
+| `shn`        | Highlight next surrounding                                                                 | `<Lua callback>`                                                                                                                     |
+| `sr`         | Replace surrounding                                                                        | `<Lua callback>`                                                                                                                     |
+| `srl`        | Replace previous surrounding                                                               | `<Lua callback>`                                                                                                                     |
+| `srn`        | Replace next surrounding                                                                   | `<Lua callback>`                                                                                                                     |
 
 ### Insert Mode
 
@@ -208,15 +207,14 @@
 | `#`       | :help v_#-default                                                                          | `<Lua callback>`                                                                     |
 | `%`       | Go to matching bracket (matchit)                                                           | `<Plug>(MatchitVisualForward)`                                                       |
 | `*`       | :help v_star-default                                                                       | `<Lua callback>`                                                                     |
-| `<C-J>`   | Move Block Down                                                                            | `<Cmd>m '>+1<CR>gv=gv`                                                               |
-| `<C-K>`   | Move Block Up                                                                              | `<Cmd>m '<-2<CR>gv=gv`                                                               |
+| `<C-J>`   | Move Block Down                                                                            | `:m '>+1<CR>gv=gv`                                                                   |
+| `<C-K>`   | Move Block Up                                                                              | `:m '<-2<CR>gv=gv`                                                                   |
 | `<C-S>`   | vim.lsp.buf.signature_help()                                                               | `<Lua callback>`                                                                     |
 | `<S-Tab>` | vim.snippet.jump if active, otherwise &lt;S-Tab&gt;                                        | `<Lua callback>`                                                                     |
 | `<Tab>`   | vim.snippet.jump if active, otherwise &lt;Tab&gt;                                          | `<Lua callback>`                                                                     |
 | `<`       | Indent Left                                                                                | `<gv`                                                                                |
 | `>`       | Indent Right                                                                               | `>gv`                                                                                |
 | `@`       | :help v_@-default                                                                          | `mode() =​=# 'V' ? ':normal! @'.getcharstr().'<CR>' : '@'`                            |
-| `Q`       | :help v_Q-default                                                                          | `mode() =​=# 'V' ? ':normal! @<C-R>=reg_recorded()<CR><CR>' : 'Q'`                    |
 | `[%`      | Previous unmatched group (matchit)                                                         | `<Plug>(MatchitVisualMultiBackward)`                                                 |
 | `[H`      | First hunk                                                                                 | `<Cmd>lua MiniDiff.goto_hunk('first')<CR>`                                           |
 | `[N`      | Select previous sibling node                                                               | `<Lua callback>`                                                                     |
@@ -271,12 +269,11 @@
 | `#`     | :help v_#-default                                                                          | `<Lua callback>`                                                                     |
 | `%`     | Go to matching bracket (matchit)                                                           | `<Plug>(MatchitVisualForward)`                                                       |
 | `*`     | :help v_star-default                                                                       | `<Lua callback>`                                                                     |
-| `<C-J>` | Move Block Down                                                                            | `<Cmd>m '>+1<CR>gv=gv`                                                               |
-| `<C-K>` | Move Block Up                                                                              | `<Cmd>m '<-2<CR>gv=gv`                                                               |
+| `<C-J>` | Move Block Down                                                                            | `:m '>+1<CR>gv=gv`                                                                   |
+| `<C-K>` | Move Block Up                                                                              | `:m '<-2<CR>gv=gv`                                                                   |
 | `<`     | Indent Left                                                                                | `<gv`                                                                                |
 | `>`     | Indent Right                                                                               | `>gv`                                                                                |
 | `@`     | :help v_@-default                                                                          | `mode() =​=# 'V' ? ':normal! @'.getcharstr().'<CR>' : '@'`                            |
-| `Q`     | :help v_Q-default                                                                          | `mode() =​=# 'V' ? ':normal! @<C-R>=reg_recorded()<CR><CR>' : 'Q'`                    |
 | `[%`    | Previous unmatched group (matchit)                                                         | `<Plug>(MatchitVisualMultiBackward)`                                                 |
 | `[H`    | First hunk                                                                                 | `<Cmd>lua MiniDiff.goto_hunk('first')<CR>`                                           |
 | `[N`    | Select previous sibling node                                                               | `<Lua callback>`                                                                     |
@@ -323,17 +320,13 @@
 
 ### Select Mode
 
-| Key       | Description                                                      | Command                |
-|-----------|------------------------------------------------------------------|------------------------|
-| ` oRc`    | Opens org-roam capture window                                    | `<Lua callback>`       |
-| ` oRf`    | Finds org-roam node and moves to it, creating new one if missing | `<Lua callback>`       |
-| `<C-J>`   | Move Block Down                                                  | `<Cmd>m '>+1<CR>gv=gv` |
-| `<C-K>`   | Move Block Up                                                    | `<Cmd>m '<-2<CR>gv=gv` |
-| `<C-S>`   | vim.lsp.buf.signature_help()                                     | `<Lua callback>`       |
-| `<S-Tab>` | vim.snippet.jump if active, otherwise &lt;S-Tab&gt;              | `<Lua callback>`       |
-| `<Tab>`   | vim.snippet.jump if active, otherwise &lt;Tab&gt;                | `<Lua callback>`       |
-| `<`       | Indent Left                                                      | `<gv`                  |
-| `>`       | Indent Right                                                     | `>gv`                  |
+| Key       | Description                                                      | Command          |
+|-----------|------------------------------------------------------------------|------------------|
+| ` oRc`    | Opens org-roam capture window                                    | `<Lua callback>` |
+| ` oRf`    | Finds org-roam node and moves to it, creating new one if missing | `<Lua callback>` |
+| `<C-S>`   | vim.lsp.buf.signature_help()                                     | `<Lua callback>` |
+| `<S-Tab>` | vim.snippet.jump if active, otherwise &lt;S-Tab&gt;              | `<Lua callback>` |
+| `<Tab>`   | vim.snippet.jump if active, otherwise &lt;Tab&gt;                | `<Lua callback>` |
 
 ### Operator-pending Mode
 
@@ -601,4 +594,4 @@ Buffer-local maps an org buffer adds to those above.
 | `ir` | Select inner subtree (orgmode)                      | `:normal vir<CR>` |
 | `i~` | Select inside code markers (orgmode)                | `:normal vi~<CR>` |
 
-- Generated on 2026-11-13
+- Generated on 2027-01-02

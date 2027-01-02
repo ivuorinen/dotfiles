@@ -484,22 +484,24 @@ let g:wordy#ring = [
 " IDE-action scheme in config/ideavim/ideavimrc.
 if !has('ideavim')
   " ── Splits ──────────────────────────────────────────────────────────
-  nnoremap <silent> <C-w>, :vertical resize -10<CR>
-  nnoremap <silent> <C-w>. :vertical resize +10<CR>
-  nnoremap <silent> <C-w>- :resize -10<CR>
-  nnoremap <silent> <C-w>+ :resize +10<CR>
+  " By the count, or 10 without one. The count is written into the command,
+  " not left pending as in keymaps.lua, because vim-which-key drops it.
+  nnoremap <silent><expr> <C-w>, ':<C-u>vertical resize -' . (v:count ? v:count : 10) . '<CR>'
+  nnoremap <silent><expr> <C-w>. ':<C-u>vertical resize +' . (v:count ? v:count : 10) . '<CR>'
+  nnoremap <silent><expr> <C-w>- ':<C-u>resize -' . (v:count ? v:count : 10) . '<CR>'
+  nnoremap <silent><expr> <C-w>+ ':<C-u>resize +' . (v:count ? v:count : 10) . '<CR>'
 
   " ── Deal with word wrap ─────────────────────────────────────────────
   nnoremap <expr> k v:count == 0 ? 'gk' : 'k'
   nnoremap <expr> j v:count == 0 ? 'gj' : 'j'
 
   " ── Text manipulation ───────────────────────────────────────────────
-  " nvim also binds these in normal mode, where '< and '> are the marks
-  " of the previous visual selection; vim keeps them to visual mode.
   xnoremap < <gv
   xnoremap > >gv
   xnoremap <silent> <C-k> :m '<-2<CR>gv=gv
   xnoremap <silent> <C-j> :m '>+1<CR>gv=gv
+  nnoremap <silent> <C-k> :<C-u>m .-2<CR>==
+  nnoremap <silent> <C-j> :<C-u>m .+1<CR>==
 
   " ── Other operations ────────────────────────────────────────────────
   nnoremap <silent> <C-s> :w!<CR>
@@ -549,7 +551,7 @@ if !has('ideavim')
 
   " ── Code & LSP operations (coc.nvim) ────────────────────────────────
   " <leader>cf is defined with s:auto_format above.
-  nnoremap <silent> <C-l> :call CocActionAsync('showSignatureHelp')<CR>
+  nnoremap <silent> <leader>ch :call CocActionAsync('showSignatureHelp')<CR>
   nnoremap <silent> <leader>cci :call CocAction('showIncomingCalls')<CR>
   nnoremap <silent> <leader>cco :call CocAction('showOutgoingCalls')<CR>
   nmap <silent> <leader>cd <Plug>(coc-definition)
@@ -662,8 +664,8 @@ if !has('ideavim')
         \   'l': 'Next buf', 'n': 'New buf', 'w': 'Wipeout'},
         \ 'c': {'name': '+Code',
         \   'c': {'name': '+Calls', 'i': 'Incoming calls', 'o': 'Outgoing calls'},
-        \   'd': 'Definitions', 'f': 'Format', 'i': 'Implementations',
-        \   'p': 'Type Definition', 'r': 'Rename file',
+        \   'd': 'Definitions', 'f': 'Format', 'h': 'Signature help',
+        \   'i': 'Implementations', 'p': 'Type Definition', 'r': 'Rename file',
         \   's': 'LSP Document Symbols',
         \   'w': {'name': '+Workspace', 's': 'Workspace Symbols'}},
         \ 'p': {'name': '+Pack', 'p': 'Open plugin manager',
@@ -715,6 +717,12 @@ if !has('ideavim')
     " keys on top. A key the dictionary does not list runs as the native
     " command (gg, zz, <C-w>w ...), keeping the count and register.
     let g:which_key_fallback_to_native_key = 1
+    " The fallback types the trigger's display name, so <C-W> has to display
+    " as the real key. The other entries are the plugin's defaults.
+    let g:which_key_display_names = {
+          \ ' ': 'SPC', '<C-H>': 'BS', '<C-I>': 'TAB', '<TAB>': 'TAB',
+          \ '<C-W>': "\<C-W>",
+          \ }
 
     let g:which_key_map_g = extend(miniclue#get('g', 'n'), {
           \ 'h': 'Stage hunk', 'H': 'Undo hunk',
@@ -742,7 +750,8 @@ if !has('ideavim')
     xnoremap <silent> g :<C-u>WhichKeyVisual 'g'<CR>
     nnoremap <silent> z :<C-u>WhichKey 'z'<CR>
     xnoremap <silent> z :<C-u>WhichKeyVisual 'z'<CR>
-    nnoremap <silent> <C-w> :<C-u>WhichKey '<C-W>'<CR>
+    " <lt>: a real CTRL-W on the command line would delete the word before it.
+    nnoremap <silent> <C-w> :<C-u>WhichKey '<lt>C-W>'<CR>
   endif
 endif
 
