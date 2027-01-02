@@ -66,7 +66,11 @@ if [ -s "$STUB_DIR/fail-on" ]; then
   case "$*" in *"$(cat "$STUB_DIR/fail-on")"*) exit 1 ;; esac
 fi
 case "$*" in
-  "config get -f "*" bootstrap.packages") grep -E '^"(brew|brew-cask|apt|dnf):' "$4" ;;
+  "config get -f "*" bootstrap.packages")
+    grep -E '^"(brew|brew-cask|apt|dnf):' "$4" && exit 0
+    echo "mise ERROR Key not found: $5 in $4" >&2
+    exit 1
+    ;;
   "config get -f "*)
     if grep -q BROKEN "$4"; then
       echo "mise ERROR TOML parse error at line 1" >&2
@@ -751,6 +755,34 @@ mise bootstrap packages upgrade --yes brew:wget"
   assert_failure 1
   assert_line --partial "apt:curl is pinned to 8.5.0-2 in $file"
   assert_equal "$(changes)" ""
+}
+
+# A lookup that failed says nothing about the pin, so it cannot allow an upgrade.
+@test "dfm mise update: a package whose pin mise cannot read is not upgraded" {
+  ready_host
+  mise_lists_tools
+  echo '"brew:jq" = "latest"' >> "$HOST_TOML"
+  mise_fails "$HOST_TOML bootstrap.packages.\"brew:wget\""
+  run_mise update
+  assert_failure 1
+  assert_output --partial "mise cannot read hosts/testhost/config/mise/conf.d/host.toml"
+  assert_equal "$(changes)" "mise upgrade --global --bump --yes jq npm:@scope/pkg
+mise bootstrap packages upgrade --yes brew:jq"
+}
+
+@test "dfm mise update, outdated: fail when mise cannot list the packages" {
+  local command
+  ready_host
+  mise_lists_tools
+  mise_fails "$HOST_TOML bootstrap.packages"
+  for command in update outdated; do
+    : > "$CALLS"
+    run_mise "$command"
+    assert_failure 1
+    assert_output --partial "mise cannot read hosts/testhost/config/mise/conf.d/host.toml"
+    run grep 'packages upgrade' "$CALLS"
+    assert_failure 1
+  done
 }
 
 @test "dfm mise update: leaves out a package the shared config overrides" {

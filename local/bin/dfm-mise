@@ -273,17 +273,28 @@ repo_file()
   fi
 }
 
-# declared FILE NAME — does FILE have an entry for NAME? Returns 1 for no, and 2
-# with mise's message when it cannot read the file.
-declared()
+# config_get FILE KEY — print what FILE has under KEY. Returns 1 when it has no
+# such key, and 2 with mise's message when mise cannot read the file: an empty
+# answer alone does not tell them apart.
+config_get()
 {
-  local table=tools error
-  is_package "$2" && table=bootstrap.packages
-  error=$(mise config get -f "$1" "$table.\"$2\"" 2>&1 > /dev/null) && return 0
+  local error
+  # The value leaves through 3, because the capture takes stdout.
+  {
+    error=$(mise config get -f "$1" "$2" 2>&1 >&3 3>&-)
+  } 3>&1 && return 0
   [[ ! -e "$1" || "$error" == *"Key not found"* ]] && return 1
-  msgr err "mise cannot read $(in_repo "$1")"
+  msgr err "mise cannot read $(in_repo "$1")" >&2
   printf '%s\n' "$error" >&2
   return 2
+}
+
+# declared FILE NAME — does FILE have an entry for NAME? Returns as config_get.
+declared()
+{
+  local table=tools
+  is_package "$2" && table=bootstrap.packages
+  config_get "$1" "$table.\"$2\"" > /dev/null
 }
 
 # mise reports success for an entry that is not there, so ask first.
@@ -297,15 +308,18 @@ need_entry()
 }
 
 # A host entry for something the shared config also has does nothing, and mise
-# upgrades the shared one.
+# upgrades the shared one. Returns 2 when mise cannot read the shared config.
 not_overridden()
 {
   ((global)) && return 0
   local shared rc=0
   shared="config/mise/$(shared_file "$1")"
   declared "$DOTFILES/$shared" "$1" || rc=$?
-  ((rc == 1)) && return 0
-  ((rc == 0)) && msgr err "$1 is in $shared, which overrides host.toml; use --global"
+  case "$rc" in
+    0) msgr err "$1 is in $shared, which overrides host.toml; use --global" ;;
+    1) return 0 ;;
+    *) return 2 ;;
+  esac
   return 1
 }
 
@@ -321,28 +335,40 @@ from_config()
 
 # mise ignores the pin of a package named in an upgrade, and cannot move one in
 # the config. Upgrading a pinned package would leave the config saying otherwise.
+# Returns 2 when the lookup fails, which says nothing about the pin.
 not_pinned()
 {
-  local file pin
+  local file entry pin
   file=$(repo_file "$1")
+  entry=$(config_get "$file" "bootstrap.packages.\"$1\"") || return 2
   # mise prints a string as it is, and a table as key = "value" lines.
-  pin=$(mise config get -f "$file" "bootstrap.packages.\"$1\"" 2> /dev/null \
-    | sed -n -e '/ = /!p' -e 's/^version = "\(.*\)"$/\1/p')
+  pin=$(sed -n -e '/ = /!p' -e 's/^version = "\(.*\)"$/\1/p' <<< "$entry")
   [[ -z "$pin" || "$pin" == latest ]] && return 0
   msgr warn "$1 is pinned to $pin in $(in_repo "$file"): change it there, then run $SCRIPT mise apply"
   return 1
 }
 
 # The packages of host.toml an upgrade may name, one per line. Why one is left
-# out goes to stderr, because the callers read stdout as names.
+# out goes to stderr, because the callers read stdout as names. Returns 1 when
+# mise could not look one up.
 host_packages()
 {
-  local name list
-  list=$(mise config get -f "$host_toml" bootstrap.packages 2> /dev/null \
-    | sed -n 's/^\[*"\([^"]*\)".*/\1/p')
+  local name table list left_out rc=0
+  table=$(config_get "$host_toml" bootstrap.packages) || rc=$?
+  # Without the table there is nothing to list.
+  ((rc)) && return $((rc - 1))
+  list=$(sed -n 's/^\[*"\([^"]*\)".*/\1/p' <<< "$table")
   for name in $list; do
-    not_overridden "$name" >&2 && not_pinned "$name" >&2 && printf '%s\n' "$name"
+    left_out=0
+    {
+      not_overridden "$name" && not_pinned "$name"
+    } >&2 || left_out=$?
+    case "$left_out" in
+      0) printf '%s\n' "$name" ;;
+      2) rc=1 ;;
+    esac
   done
+  return "$rc"
 }
 
 # NAME without the version, which starts at the first @ that does not follow a
@@ -524,9 +550,10 @@ update()
       bump=""
       every_package=1
     else
-      while read -r name; do
+      list=$(host_packages) || rc=1
+      for name in $list; do
         packages+=("$name")
-      done < <(host_packages)
+      done
     fi
   fi
 
@@ -557,9 +584,10 @@ outdated()
       return 0
     fi
     ensure_link || return 1
-    while read -r name; do
+    list=$(host_packages) || rc=1
+    for name in $list; do
       packages+=("$name")
-    done < <(host_packages)
+    done
   fi
 
   if list=$(mise outdated --global --bump --no-header); then
