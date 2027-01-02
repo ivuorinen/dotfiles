@@ -15,10 +15,15 @@ K.n('k', "v:count == 0 ? 'gk' : 'k'", { desc = 'Move up', noremap = true, expr =
 K.n('j', "v:count == 0 ? 'gj' : 'j'", { desc = 'Move down', noremap = true, expr = true })
 
 -- ── Text manipulation ───────────────────────────────────────────────
-K.d('<', { 'n', 'v' }, '<gv', 'Indent Left')
-K.d('>', { 'n', 'v' }, '>gv', 'Indent Right')
-K.d('<C-k>', { 'n', 'v' }, "<cmd>m '<-2<CR>gv=gv", 'Move Block Up')
-K.d('<C-j>', { 'n', 'v' }, "<cmd>m '>+1<CR>gv=gv", 'Move Block Down')
+-- 'x' only: < and > are operators in normal mode (>>, >ip) and typed text in
+-- select mode (snippet placeholders).
+K.d('<', 'x', '<gv', 'Indent Left')
+K.d('>', 'x', '>gv', 'Indent Right')
+-- ':' and not <cmd>: only ':' adds the '<,'> range and updates those marks.
+K.d('<C-k>', 'x', ":m '<-2<CR>gv=gv", 'Move Block Up')
+K.d('<C-j>', 'x', ":m '>+1<CR>gv=gv", 'Move Block Down')
+K.d('<C-k>', 'n', '<cmd>m .-2<CR>==', 'Move Line Up')
+K.d('<C-j>', 'n', '<cmd>m .+1<CR>==', 'Move Line Down')
 
 -- ── Other operations ────────────────────────────────────────────────
 K.n('<C-s>', '<cmd>w!<CR>', { desc = 'Save', noremap = true })
