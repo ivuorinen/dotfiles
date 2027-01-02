@@ -168,6 +168,11 @@ EOF
   # The item has to start with the command: a step that only prints its name
   # installs nothing. A spelling missed here costs a second step, which is safe.
   grep -qE '^ *- +"?(bash +)?[^ #]*dfm install mise' "$overlay" && return 0
+  # A step after YAML's end marker is a syntax error.
+  if grep -q '^\.\.\.' "$overlay"; then
+    msgr err "delete the '...' line in $(in_repo "$overlay"), so the 'dfm install mise' step can follow"
+    return 1
+  fi
   if ((dry_run)); then
     msgr nested "Would add the 'dfm install mise' step to $(in_repo "$overlay")"
     return 0

@@ -303,6 +303,23 @@ EOF
   done
 }
 
+# A step after the marker is a syntax error, which breaks the next ./install.
+@test "dfm mise add: an overlay with a YAML end marker is refused, not broken" {
+  local flag
+  for flag in --dry-run ''; do
+    rm -rf "$FAKE/hosts" "$LINK"
+    ready_host
+    printf -- '---\n- shell:\n    - echo hi\n...\n' > "$OVERLAY"
+    cp "$OVERLAY" "$BATS_TEST_TMPDIR/overlay"
+    : > "$CALLS"
+    run_mise add jq ${flag:+"$flag"}
+    assert_failure 1
+    assert_output --partial "delete the '...' line in hosts/testhost/install.conf.yaml"
+    cmp "$OVERLAY" "$BATS_TEST_TMPDIR/overlay"
+    assert_equal "$(changes)" ""
+  done
+}
+
 @test "dfm mise add: an overlay that spells the install step another way keeps its own" {
   local step
   ready_host
